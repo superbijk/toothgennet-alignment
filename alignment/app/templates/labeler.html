@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quality Labeler - ToothGenNet</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/css/shared.css" rel="stylesheet">
+    <style>
+        .sidebar { width: 340px; min-width: 340px; max-width: 340px; }
+        .sample-list { max-height: 300px; overflow-y: auto; font-size: 11px; }
+        .sample-item {
+            display: flex; align-items: center; gap: 6px;
+            padding: 4px 8px; cursor: pointer; border-bottom: 1px solid #f0f0f0;
+        }
+        .sample-item:hover { background: #f0f5ff; }
+        .sample-item.active { background: #e3f2fd; font-weight: 600; }
+        .sample-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+        .dot-unprocessed { background: #ccc; }
+        .dot-passed { background: #4CAF50; }
+        .dot-failed { background: #F44336; }
+        .controls-bar {
+            position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 8px; z-index: 10;
+        }
+        .controls-bar .btn { min-width: 80px; font-size: 13px; padding: 8px 16px; }
+        .progress-stats { font-size: 10px; color: #888; margin-top: 4px; }
+        .keyboard-hint { font-size: 9px; color: #aaa; text-align: center; margin-top: 4px; }
+        .cd-value { font-family: monospace; font-size: 11px; }
+    </style>
+</head>
+<body>
+    <div class="app-layout">
+        <div class="sidebar">
+            <div class="card">
+                <div class="card-header">
+                    <span>Dataset & Model</span>
+                    <a href="/" style="font-size:10px; color:#666; text-decoration:none;">Home</a>
+                </div>
+                <div class="card-body">
+                    <div class="mb-2">
+                        <label class="form-label">Dataset</label>
+                        <select id="dataset-select" class="form-select" onchange="onDatasetChange()">
+                            <option value="">Loading...</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Model Session</label>
+                        <select id="session-select" class="form-select" onchange="onSessionChange()">
+                            <option value="">Select dataset first</option>
+                        </select>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label">Tooth Class</label>
+                        <select id="class-select" class="form-select" onchange="loadSamples()">
+                            <option value="">Select session first</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header">
+                    <span>Samples</span>
+                    <span id="sample-count" class="badge bg-secondary" style="font-size:9px;">0</span>
+                </div>
+                <div class="card-body p-0">
+                    <div class="d-flex gap-1 p-2 border-bottom">
+                        <select id="sort-select" class="form-select form-select-sm" style="font-size:10px;" onchange="loadSamples()">
+                            <option value="cd_template_asc">CD Template (low)</option>
+                            <option value="cd_template_desc">CD Template (high)</option>
+                            <option value="cd_target_asc">CD Target (low)</option>
+                            <option value="id_asc">ID (asc)</option>
+                        </select>
+                        <select id="filter-select" class="form-select form-select-sm" style="font-size:10px;width:100px;" onchange="loadSamples()">
+                            <option value="all">All</option>
+                            <option value="unprocessed">Unlabeled</option>
+                            <option value="passed">Passed</option>
+                            <option value="failed">Failed</option>
+                        </select>
+                    </div>
+                    <div id="sample-list" class="sample-list">
+                        <div class="text-center text-muted py-3" style="font-size:11px;">Select dataset and session</div>
+                    </div>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header">Progress</div>
+                <div class="card-body">
+                    <div class="progress mb-1" style="height:6px;">
+                        <div id="progress-bar" class="progress-bar bg-success" style="width:0%"></div>
+                        <div id="progress-bar-fail" class="progress-bar bg-danger" style="width:0%"></div>
+                    </div>
+                    <div class="progress-stats"><span id="progress-text">0 / 0 labeled</span></div>
+                </div>
+            </div>
+            <div class="card">
+                <div class="card-header">Display</div>
+                <div class="card-body py-2">
+                    <div class="toggle-row">
+                        <input type="checkbox" id="show-template" checked onchange="updateVisibility()">
+                        <span class="toggle-label">Template</span>
+                        <span class="color-indicator" style="background:#2196F3"></span>
+                    </div>
+                    <div class="toggle-row">
+                        <input type="checkbox" id="show-aligned" checked onchange="updateVisibility()">
+                        <span class="toggle-label">Aligned</span>
+                        <span class="color-indicator" style="background:#F44336"></span>
+                    </div>
+                    <div class="toggle-row">
+                        <input type="checkbox" id="show-target" checked onchange="updateVisibility()">
+                        <span class="toggle-label">Target</span>
+                        <span class="color-indicator" style="background:#4CAF50"></span>
+                    </div>
+                </div>
+            </div>
+            <div class="keyboard-hint">
+                <b>P</b> Pass &nbsp; <b>F</b> Fail &nbsp; <b>Space</b> Skip &nbsp;
+                <b>U</b> Undo &nbsp; <b>Up/Down</b> Navigate
+            </div>
+        </div>
+
+        <div class="viewer-area">
+            <div id="canvas-container"></div>
+            <div class="camera-controls">
+                <button class="btn" onclick="viewer.resetCamera()">Reset</button>
+                <button class="btn" onclick="viewer.setView('front')">Front</button>
+                <button class="btn" onclick="viewer.setView('top')">Top</button>
+                <button class="btn" onclick="viewer.setView('side')">Side</button>
+            </div>
+            <div class="controls-bar">
+                <button class="btn btn-success" onclick="annotate('passed')">Pass (P)</button>
+                <button class="btn btn-outline-secondary" onclick="skipSample()">Skip</button>
+                <button class="btn btn-danger" onclick="annotate('failed')">Fail (F)</button>
+                <button class="btn btn-outline-warning btn-sm" onclick="undoAnnotation()">Undo (U)</button>
+            </div>
+            <div class="status-bar" id="status-bar">Select a dataset and session to start labeling</div>
+        </div>
+
+        <div class="info-panel">
+            <h6>Sample Info</h6>
+            <div id="sample-info"><div style="color:#999">No sample loaded</div></div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script async src="https://unpkg.com/es-module-shims@1.8.0/dist/es-module-shims.js"></script>
+    <script type="importmap">
+    { "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }}
+    </script>
+    <script type="module">
+        import { ToothViewer, COLORS } from '/static/js/viewer.js';
+
+        const viewer = new ToothViewer('canvas-container', { showPlanes: true });
+        window.viewer = viewer;
+
+        let allSamples = [];
+        let currentIndex = -1;
+        let annotations = {};
+        let templateCache = {};
+
+        function setStatus(msg) { document.getElementById('status-bar').textContent = msg; }
+
+        async function loadDatasets() {
+            try {
+                const resp = await fetch('/api/labeler/datasets');
+                const data = await resp.json();
+                if (!data.success) return;
+                const sel = document.getElementById('dataset-select');
+                sel.textContent = '';
+                var o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'Select dataset'; sel.appendChild(o0);
+                data.datasets.forEach(function(ds) {
+                    var o = document.createElement('option'); o.value = ds.dataset; o.textContent = ds.dataset; sel.appendChild(o);
+                });
+            } catch (e) { setStatus('Error: ' + e.message); }
+        }
+
+        async function onDatasetChange() {
+            var dataset = document.getElementById('dataset-select').value;
+            var sel = document.getElementById('session-select');
+            sel.textContent = '';
+            if (!dataset) return;
+            try {
+                var resp = await fetch('/api/labeler/datasets');
+                var data = await resp.json();
+                var ds = data.datasets.find(function(d) { return d.dataset === dataset; });
+                if (!ds) return;
+                ds.sessions.forEach(function(s) {
+                    var o = document.createElement('option');
+                    o.value = s.session_id; o.textContent = s.display_name || s.session_id;
+                    sel.appendChild(o);
+                });
+                onSessionChange();
+            } catch (e) { setStatus('Error: ' + e.message); }
+        }
+
+        async function onSessionChange() {
+            var dataset = document.getElementById('dataset-select').value;
+            var sessionId = document.getElementById('session-select').value;
+            var sel = document.getElementById('class-select');
+            sel.textContent = '';
+            if (!dataset || !sessionId) return;
+            try {
+                var resp = await fetch('/api/labeler/datasets');
+                var data = await resp.json();
+                var ds = data.datasets.find(function(d) { return d.dataset === dataset; });
+                var sess = ds && ds.sessions.find(function(s) { return s.session_id === sessionId; });
+                if (!sess) return;
+                sess.classes.forEach(function(cls) {
+                    var o = document.createElement('option'); o.value = cls; o.textContent = cls; sel.appendChild(o);
+                });
+                loadSamples();
+            } catch (e) { setStatus('Error: ' + e.message); }
+        }
+
+        async function loadSamples() {
+            var dataset = document.getElementById('dataset-select').value;
+            var sessionId = document.getElementById('session-select').value;
+            var pairClass = document.getElementById('class-select').value;
+            if (!dataset || !sessionId || !pairClass) return;
+            var sort = document.getElementById('sort-select').value;
+            var filter = document.getElementById('filter-select').value;
+            setStatus('Loading samples...');
+            try {
+                var params = new URLSearchParams({
+                    dataset: dataset, session: sessionId, pair_class: pairClass,
+                    sort: sort, status: filter, seed: 42, limit: 500,
+                });
+                var resp = await fetch('/api/labeler/samples?' + params);
+                var data = await resp.json();
+                if (!data.success) throw new Error(data.error);
+                allSamples = data.samples;
+                annotations = {};
+                data.samples.forEach(function(s) {
+                    if (s.annotation_status && s.annotation_status !== 'unprocessed')
+                        annotations[s.sample_id] = s.annotation_status;
+                });
+                renderSampleList();
+                updateProgress();
+                document.getElementById('sample-count').textContent = allSamples.length;
+                setStatus('Loaded ' + allSamples.length + ' samples');
+                if (!templateCache[pairClass]) {
+                    var tResp = await fetch('/api/labeler/template-mesh/' + pairClass);
+                    var tData = await tResp.json();
+                    if (tData.success) templateCache[pairClass] = tData;
+                }
+                if (allSamples.length > 0) selectSample(0);
+            } catch (e) { setStatus('Error: ' + e.message); }
+        }
+
+        function renderSampleList() {
+            var list = document.getElementById('sample-list');
+            list.textContent = '';
+            allSamples.forEach(function(s, idx) {
+                var item = document.createElement('div');
+                item.className = 'sample-item' + (idx === currentIndex ? ' active' : '');
+                item.addEventListener('click', function() { selectSample(idx); });
+                var dot = document.createElement('div');
+                var status = annotations[s.sample_id] || 'unprocessed';
+                dot.className = 'sample-dot dot-' + status;
+                var label = document.createElement('span');
+                label.style.flex = '1'; label.textContent = s.sample_id;
+                var cd = document.createElement('span');
+                cd.className = 'cd-value';
+                var cdVal = s.cd_template || s.cd_target;
+                cd.textContent = cdVal ? (cdVal * 1000).toFixed(2) : '';
+                item.appendChild(dot); item.appendChild(label); item.appendChild(cd);
+                list.appendChild(item);
+            });
+        }
+
+        async function selectSample(idx) {
+            if (idx < 0 || idx >= allSamples.length) return;
+            currentIndex = idx;
+            var sample = allSamples[idx];
+            var dataset = document.getElementById('dataset-select').value;
+            var sessionId = document.getElementById('session-select').value;
+            var pairClass = document.getElementById('class-select').value;
+            setStatus('Loading ' + sample.sample_id + '...');
+            document.querySelectorAll('.sample-item').forEach(function(el, i) {
+                el.classList.toggle('active', i === idx);
+            });
+            var activeEl = document.querySelector('.sample-item.active');
+            if (activeEl) activeEl.scrollIntoView({ block: 'nearest' });
+            try {
+                var resp = await fetch('/api/labeler/mesh/' + dataset + '/' + sessionId + '/' + pairClass + '/' + sample.sample_id);
+                var data = await resp.json();
+                if (!data.success) throw new Error(data.error);
+                viewer.clearAll();
+                if (templateCache[pairClass])
+                    viewer.addObject('template', { vertices: templateCache[pairClass].vertices }, { color: COLORS.template, opacity: 0.35, mode: 'points' });
+                viewer.addObject('aligned', { vertices: data.aligned_points }, { color: COLORS.aligned, opacity: 0.8, mode: 'points' });
+                if (data.target_points)
+                    viewer.addObject('target', { vertices: data.target_points }, { color: COLORS.preprocessed, opacity: 0.5, mode: 'points' });
+                updateVisibility();
+                var info = document.getElementById('sample-info');
+                info.textContent = '';
+                var status = annotations[sample.sample_id] || 'unprocessed';
+                function addLine(l, v) {
+                    var d = document.createElement('div'); d.className = 'mesh-info-stat';
+                    var s1 = document.createElement('span'); s1.textContent = l;
+                    var s2 = document.createElement('span'); s2.textContent = v;
+                    d.appendChild(s1); d.appendChild(s2); info.appendChild(d);
+                }
+                addLine('ID', sample.sample_id);
+                addLine('Class', data.pair_class + ' (' + data.tooth_class + ')');
+                addLine('Status', status);
+                if (data.cd_target != null) addLine('CD Target', (data.cd_target * 1000).toFixed(3));
+                if (data.cd_template != null) addLine('CD Template', (data.cd_template * 1000).toFixed(3));
+                addLine('Index', (idx + 1) + ' / ' + allSamples.length);
+                var cdStr = data.cd_template != null ? ' CD=' + (data.cd_template * 1000).toFixed(2) : '';
+                setStatus(sample.sample_id + ' | ' + pairClass + cdStr + ' | ' + status);
+            } catch (e) { setStatus('Error: ' + e.message); }
+        }
+
+        function updateVisibility() {
+            viewer.setObjectVisible('template', document.getElementById('show-template').checked);
+            viewer.setObjectVisible('aligned', document.getElementById('show-aligned').checked);
+            viewer.setObjectVisible('target', document.getElementById('show-target').checked);
+        }
+
+        async function annotate(status) {
+            if (currentIndex < 0) return;
+            var sample = allSamples[currentIndex];
+            var dataset = document.getElementById('dataset-select').value;
+            var sessionId = document.getElementById('session-select').value;
+            try {
+                await fetch('/api/labeler/annotate', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ dataset: dataset, session_id: sessionId, sample_id: sample.sample_id, status: status }),
+                });
+                annotations[sample.sample_id] = status;
+                renderSampleList(); updateProgress();
+                var next = currentIndex + 1;
+                while (next < allSamples.length && annotations[allSamples[next].sample_id]) next++;
+                if (next < allSamples.length) selectSample(next);
+                else setStatus('All samples labeled!');
+            } catch (e) { setStatus('Error: ' + e.message); }
+        }
+
+        async function undoAnnotation() {
+            if (currentIndex < 0) return;
+            var sample = allSamples[currentIndex];
+            var dataset = document.getElementById('dataset-select').value;
+            var sessionId = document.getElementById('session-select').value;
+            try {
+                await fetch('/api/labeler/annotate/remove', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ dataset: dataset, session_id: sessionId, sample_id: sample.sample_id }),
+                });
+                delete annotations[sample.sample_id];
+                renderSampleList(); updateProgress(); selectSample(currentIndex);
+            } catch (e) { setStatus('Error: ' + e.message); }
+        }
+
+        function skipSample() { if (currentIndex < allSamples.length - 1) selectSample(currentIndex + 1); }
+
+        function updateProgress() {
+            var total = allSamples.length;
+            var passed = Object.values(annotations).filter(function(s) { return s === 'passed'; }).length;
+            var failed = Object.values(annotations).filter(function(s) { return s === 'failed'; }).length;
+            document.getElementById('progress-bar').style.width = (total > 0 ? passed / total * 100 : 0) + '%';
+            document.getElementById('progress-bar-fail').style.width = (total > 0 ? failed / total * 100 : 0) + '%';
+            document.getElementById('progress-text').textContent = (passed + failed) + ' / ' + total + ' (' + passed + ' pass, ' + failed + ' fail)';
+        }
+
+        document.addEventListener('keydown', function(e) {
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+            switch (e.key.toLowerCase()) {
+                case 'p': annotate('passed'); break;
+                case 'f': annotate('failed'); break;
+                case ' ': e.preventDefault(); skipSample(); break;
+                case 'u': undoAnnotation(); break;
+                case 'arrowup': e.preventDefault(); if (currentIndex > 0) selectSample(currentIndex - 1); break;
+                case 'arrowdown': e.preventDefault(); if (currentIndex < allSamples.length - 1) selectSample(currentIndex + 1); break;
+            }
+        });
+
+        window.onDatasetChange = onDatasetChange;
+        window.onSessionChange = onSessionChange;
+        window.loadSamples = loadSamples;
+        window.annotate = annotate;
+        window.undoAnnotation = undoAnnotation;
+        window.skipSample = skipSample;
+        window.updateVisibility = updateVisibility;
+
+        loadDatasets();
+    </script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+# ToothGenNet Alignment - Conda Environment
+# ==========================================
+# Create with: conda env create -f environment.yml
+# Activate:    conda activate gen3d
+#
+# After creating the environment, manually install:
+#   1. PyTorch with CUDA (from PyTorch pip index):
+#      pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
+#
+#   2. CUDA extension packages (built from source, requires NVCC):
+#      cd alignment/sources/pytorch_pcd_metrics
+#      bash run.sh  # or pip install . after building sub-packages
+#      # Installs: chamfer-3d, emd-ext, msn-emd, pytorchstructurallosses, pytorch-pcd-metrics
+
+name: gen3d
+
+channels:
+  - defaults
+
+dependencies:
+  - python=3.9
+  - pip=25.3
+  - setuptools=78.1.1
+  - wheel=0.45.1
+
+  - pip:
+      # ----- Scientific computing -----
+      - numpy==2.0.2
+      - scipy==1.13.1
+      - pandas==2.3.3
+      - scikit-learn==1.6.1
+
+      # ----- Data handling -----
+      - h5py==3.14.0
+      - openpyxl==3.1.5
+
+      # ----- Mesh and 3D processing -----
+      - open3d==0.19.0
+      - trimesh==4.9.0
+      - meshio==5.3.5
+      - pyquaternion==0.9.9
+
+      # ----- Visualization -----
+      - matplotlib==3.9.4
+      - seaborn==0.13.2
+      - plotly==6.3.0
+      - pyvista==0.46.4
+      - cmcrameri==1.9
+
+      # ----- Web application -----
+      - flask==3.1.2
+      - flask-cors==6.0.1
+      - flask-restful==0.3.10
+
+      # ----- Manuscript build -----
+      - python-docx==1.2.0
+      - pymupdf==1.26.5
+      - lxml==6.0.2
+
+      # ----- ML utilities -----
+      - pytorch-metric-learning==2.9.0
+      - torchdiffeq==0.2.5
+
+      # ----- Configuration and utilities -----
+      - pyyaml==6.0.2
+      - tqdm==4.67.1
+      - configargparse==1.7.1
+      - rich==14.2.0
+
+      # ----- Jupyter -----
+      - ipykernel==6.31.0
+      - ipywidgets==8.1.7
+      - jupyter-server==2.17.0
+
+      # ----- 3D rendering -----
+      - pyrender==0.1.45
+      - pyglet==2.1.13
+      - pyopengl==3.1.7
+      - pillow==11.3.0

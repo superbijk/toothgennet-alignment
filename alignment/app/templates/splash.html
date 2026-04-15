@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ToothGenNet Alignment</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            width: 100%;
+        }
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 40px;
+        }
+        .header h1 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            margin-bottom: 12px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 24px;
+        }
+        .card {
+            background: white;
+            border-radius: 16px;
+            padding: 32px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            text-decoration: none;
+            color: inherit;
+            display: block;
+        }
+        .card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        .card-icon {
+            width: 56px;
+            height: 56px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+        .card-icon svg {
+            width: 28px;
+            height: 28px;
+            color: white;
+        }
+        .card-icon.primary { background: linear-gradient(135deg, #4CAF50, #45a049); }
+        .card-icon.secondary { background: linear-gradient(135deg, #9b59b6, #8e44ad); }
+        .card-icon.tertiary { background: linear-gradient(135deg, #2196F3, #1976D2); }
+        .card h2 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 8px;
+        }
+        .card p {
+            font-size: 0.95rem;
+            color: #666;
+            line-height: 1.5;
+        }
+        .card-arrow {
+            margin-top: 16px;
+            color: #999;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .card:hover .card-arrow {
+            color: #667eea;
+        }
+        .card:hover .card-arrow svg {
+            transform: translateX(4px);
+        }
+        .card-arrow svg {
+            width: 16px;
+            height: 16px;
+            transition: transform 0.2s ease;
+        }
+        .section-label {
+            color: rgba(255,255,255,0.7);
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 12px;
+            margin-top: 24px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>ToothGenNet Alignment</h1>
+            <p>Neural network-based automatic tooth mesh alignment tools</p>
+        </div>
+
+        <div style="text-align:center; margin-bottom:16px;">
+            <a href="/models" style="color:rgba(255,255,255,0.7); text-decoration:none; font-size:0.85rem;">
+                Model Dashboard &rarr;
+            </a>
+        </div>
+
+        <div class="cards">
+            <!-- Primary: Align Tooth Mesh -->
+            <a href="/process-mesh" class="card">
+                <div class="card-icon primary">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+                        <polyline points="3.27 6.96 12 12.01 20.73 6.96"/>
+                        <line x1="12" y1="22.08" x2="12" y2="12"/>
+                    </svg>
+                </div>
+                <h2>Align Tooth Mesh</h2>
+                <p>Upload OBJ/PLY/STL files, select tooth class and model, then align to canonical pose. Supports all models: ICP, PCA, PointNet, gPCA-rPointNet, and more.</p>
+                <div class="card-arrow">
+                    Start aligning
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M5 12h14M12 5l7 7-7 7"/>
+                    </svg>
+                </div>
+            </a>
+
+            <!-- Secondary: ICP Comparison -->
+            <a href="/icp-compare" class="card">
+                <div class="card-icon secondary">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"/>
+                        <line x1="12" y1="8" x2="12" y2="12"/>
+                        <line x1="12" y1="12" x2="16" y2="14"/>
+                    </svg>
+                </div>
+                <h2>ICP Comparison</h2>
+                <p>Compare ICP alignment results with different parameter configurations. Analyze scaled vs unscaled parameters and variance across runs.</p>
+                <div class="card-arrow">
+                    Compare ICP
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M5 12h14M12 5l7 7-7 7"/>
+                    </svg>
+                </div>
+            </a>
+
+            <!-- Tertiary: Quality Labeler -->
+            <a href="/labeler" class="card">
+                <div class="card-icon tertiary">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                        <line x1="9" y1="9" x2="15" y2="15"/>
+                        <line x1="15" y1="9" x2="9" y2="15"/>
+                    </svg>
+                </div>
+                <h2>Quality Labeler</h2>
+                <p>Review and annotate alignment quality for model evaluation. Label samples as pass/fail with keyboard shortcuts for efficient workflow.</p>
+                <div class="card-arrow">
+                    Start labeling
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M5 12h14M12 5l7 7-7 7"/>
+                    </svg>
+                </div>
+            </a>
+        </div>
+    </div>
+</body>
+</html>

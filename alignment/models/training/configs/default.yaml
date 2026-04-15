@@ -1,0 +1,42 @@
+# Training configuration (separate from model config)
+# This handles training hyperparameters, data paths, scheduler settings, etc.
+
+data:
+  training_dataset_path: "instance/datasets/processed/3dteethseg_canonicalized_u1to7_dataset.hdf5"
+  n_points: 2048
+  train_ratio: 0.8
+  global_scale: 0.08075978808631606
+
+training:
+  batch_size: 32
+  lr: 0.001
+  weight_decay: 0.0001
+  grad_clip: 1.0
+  scheduler:
+    type: "step_plateau"
+    patience: 3000
+    factor: 0.5
+    min_lr: 0.0001
+    threshold: 0.001
+  step_mode: true
+  total_steps: 20000
+  save_every_steps: 2000
+  log_every_steps: 200
+
+loss:
+  rotation_weight: 1.0
+  translation_weight: 1.0
+  use_cd: true  # Monitor CD (not in loss)
+  # For VAE models:
+  kl_weight: 0.001  # KL divergence weight
+
+augmentation:
+  enabled: true
+  rotation_range: 3.14159  # Full rotation (pi radians)
+
+device:
+  cuda: true
+  num_workers: 4
+  pin_memory: true
+
+seed: 42

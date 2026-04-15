@@ -1,0 +1,1649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ToothGenNet Alignment</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/css/shared.css" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+        html, body { height: 100%; }
+        body {
+            background: #f5f5f5;
+            margin: 0;
+            overflow-x: auto;
+            overflow-y: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        /* Top-level 3-column layout: sidebar + viewer + info panel.
+           Sidebar and info-panel are fixed-width; viewer shrinks/grows to
+           fill whatever's left. If the window is narrower than the two
+           fixed panels combined, the body horizontal scrollbar kicks in. */
+        .app-root {
+            display: flex;
+            height: 100vh;
+            width: 100%;
+        }
+
+        /* Fixed sidebar - doesn't resize with zoom */
+        .sidebar {
+            flex: 0 0 320px;
+            width: 320px;
+            height: 100vh;
+            overflow-y: auto;
+            padding: 16px;
+            background: #fff;
+            border-right: 1px solid #ddd;
+        }
+
+        /* Viewer fills the remaining space. min-width:0 is CRUCIAL: without
+           it, flex items default to min-width:auto (=content size) and will
+           refuse to shrink below their intrinsic size, pushing the right
+           info-panel off-screen. */
+        .viewer {
+            flex: 1 1 0;
+            min-width: 0;
+            height: 100vh;
+            background: #e8e8e8;
+            position: relative;
+        }
+        #canvas-container { width: 100%; height: 100%; }
+
+        /* Right info panel */
+        .info-panel {
+            flex: 0 0 250px;
+            width: 250px;
+            height: 100vh;
+            background: #fff;
+            border-left: 1px solid #ddd;
+            padding: 12px;
+            font-size: 11px;
+            overflow-y: auto;
+        }
+        .info-panel h6 {
+            font-size: 12px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: #333;
+        }
+        .mesh-info-section {
+            margin-bottom: 12px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #eee;
+        }
+        .mesh-info-section:last-child {
+            border-bottom: none;
+        }
+        .mesh-info-title {
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        .mesh-info-stat {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            flex-wrap: nowrap;
+            gap: 6px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 10px;
+            color: #555;
+            line-height: 1.5;
+            padding: 1px 0;
+        }
+        .mesh-info-stat span:first-child {
+            color: #888;
+            flex: 0 0 44px;
+            text-align: left;
+        }
+        .mesh-info-stat span:last-child {
+            flex: 1 1 auto;
+            min-width: 0;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Card styling */
+        .card {
+            background: #fff;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            margin-bottom: 12px;
+            overflow: hidden;
+        }
+        .card-header {
+            background: #f8f9fa;
+            border-bottom: 1px solid #e0e0e0;
+            padding: 10px 12px;
+            font-weight: 600;
+            font-size: 13px;
+            color: #333;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .card-header .badge {
+            font-size: 10px;
+            font-weight: 500;
+        }
+        .card-body {
+            padding: 12px;
+        }
+
+        /* Form elements */
+        .btn { font-size: 12px; padding: 6px 10px; }
+        .btn-sm { font-size: 11px; padding: 4px 8px; }
+        .form-control, .form-select { font-size: 12px; padding: 6px 10px; }
+        .form-label { font-size: 11px; color: #666; margin-bottom: 4px; font-weight: 500; }
+
+        /* Toggle switches */
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            padding: 6px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .toggle-row:last-child { border-bottom: none; }
+        .toggle-row input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            margin-right: 10px;
+        }
+        .toggle-label {
+            flex: 1;
+            font-size: 12px;
+            color: #333;
+        }
+        .color-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            margin-left: 8px;
+        }
+        .mesh-toggle {
+            margin-left: 6px;
+            cursor: pointer;
+        }
+        .mesh-toggle input { display: none; }
+        .mesh-toggle-label {
+            display: inline-block;
+            padding: 2px 6px;
+            line-height: 14px;
+            text-align: center;
+            font-size: 10px;
+            font-weight: 500;
+            border-radius: 3px;
+            background: #e0e0e0;
+            color: #666;
+        }
+        .mesh-toggle input:checked + .mesh-toggle-label {
+            background: #4CAF50;
+            color: white;
+        }
+        /* Show different text based on state */
+        .mesh-toggle-label::after { content: 'Points'; }
+        .mesh-toggle input:checked + .mesh-toggle-label::after { content: 'Mesh'; }
+
+        /* Extended settings panel */
+        .extended-settings {
+            border-top: 1px solid #eee;
+            padding-top: 8px;
+            margin-top: 8px;
+        }
+        .extended-settings summary {
+            font-size: 11px;
+            color: #666;
+            cursor: pointer;
+            padding: 4px 0;
+        }
+        .settings-content {
+            padding: 8px 0;
+        }
+        .settings-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 0;
+            font-size: 11px;
+        }
+        .settings-row span:first-child {
+            width: 75px;
+            color: #555;
+        }
+        .settings-row input[type="color"] {
+            width: 24px;
+            height: 20px;
+            padding: 0;
+            border: 1px solid #ccc;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        .settings-row input[type="range"] {
+            width: 80px;
+            height: 4px;
+        }
+        .settings-row .opacity-val {
+            width: 35px;
+            text-align: right;
+            font-size: 10px;
+            color: #888;
+        }
+        .settings-buttons {
+            display: flex;
+            gap: 4px;
+            margin-top: 8px;
+        }
+        .settings-buttons .btn {
+            flex: 1;
+            font-size: 10px;
+            padding: 3px 6px;
+        }
+
+        /* Stats table */
+        .stats-table {
+            font-size: 11px;
+            width: 100%;
+        }
+        .stats-table td {
+            padding: 4px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+        .stats-table td:first-child {
+            color: #666;
+            width: 45%;
+        }
+        .stats-table td:last-child {
+            font-family: monospace;
+            text-align: right;
+        }
+
+        /* Info button */
+        .btn-info-icon {
+            width: 22px;
+            height: 22px;
+            padding: 0;
+            font-size: 12px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* Status bar */
+        .status-bar {
+            position: absolute;
+            bottom: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255,255,255,0.95);
+            padding: 8px 16px;
+            border-radius: 6px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            font-size: 12px;
+            max-width: 90%;
+        }
+
+        /* Camera controls overlay */
+        .camera-controls {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            display: flex;
+            gap: 4px;
+        }
+        .camera-controls .btn {
+            background: rgba(255,255,255,0.9);
+            border: 1px solid #ddd;
+            font-size: 11px;
+            padding: 4px 8px;
+        }
+
+        .plane-dot { width: 10px; height: 10px; border-radius: 2px; }
+        /* Axis colors matching suppl_figure_2_peraxis_rotation.png:
+           X = Mesiodistal = #E53935 (red)
+           Y = Buccolingual = #43A047 (green)
+           Z = Occlusogingival = #1E88E5 (blue)
+           Each plane uses the color of the axis it is perpendicular to. */
+        .plane-xy { background: #1E88E5; }  /* XY &perp; Z: Occlusogingival (blue) */
+        .plane-xz { background: #43A047; }  /* XZ &perp; Y: Buccolingual (green) */
+        .plane-yz { background: #E53935; }  /* YZ &perp; X: Mesiodistal (red) */
+
+        /* Modal styling */
+        .modal-header { padding: 12px 16px; }
+        .modal-body { padding: 16px; }
+        .modal-title { font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="app-root">
+        <!-- Sidebar with 4 Cards -->
+        <div class="sidebar">
+
+            <!-- Card 1: Template/Reference -->
+            <div class="card">
+                <div class="card-header">
+                    <span>1. Template / Reference</span>
+                </div>
+                <div class="card-body">
+                    <div class="mb-2">
+                        <label class="form-label">Source</label>
+                        <select id="template-source" class="form-select" onchange="onTemplateSourceChange()">
+                            <option value="templates">Alignment Templates (U1-U7)</option>
+                            <option value="data">Processed Data Samples</option>
+                        </select>
+                    </div>
+
+                    <!-- Template selection -->
+                    <div id="template-selector" class="mb-2">
+                        <div class="d-flex gap-1">
+                            <button class="btn btn-outline-secondary btn-sm flex-fill" onclick="loadTemplate(0)">U1</button>
+                            <button class="btn btn-outline-secondary btn-sm flex-fill" onclick="loadTemplate(1)">U2</button>
+                            <button class="btn btn-outline-secondary btn-sm flex-fill" onclick="loadTemplate(2)">U3</button>
+                            <button class="btn btn-outline-secondary btn-sm flex-fill" onclick="loadTemplate(3)">U4</button>
+                            <button class="btn btn-outline-secondary btn-sm flex-fill" onclick="loadTemplate(4)">U5</button>
+                            <button class="btn btn-outline-secondary btn-sm flex-fill" onclick="loadTemplate(5)">U6</button>
+                            <button class="btn btn-outline-secondary btn-sm flex-fill" onclick="loadTemplate(6)">U7</button>
+                        </div>
+                    </div>
+
+                    <!-- Data sample selection (hidden by default) -->
+                    <div id="data-selector" style="display:none">
+                        <div class="d-flex gap-1">
+                            <select id="data-tooth" class="form-select" style="width:80px" onchange="loadDataStems()">
+                                <option value="">Type</option>
+                            </select>
+                            <select id="data-stem" class="form-select" style="flex:1" onchange="loadDataSample()">
+                                <option value="">Sample</option>
+                            </select>
+                            <button class="btn btn-outline-secondary btn-sm" onclick="loadDataSampleAndInput()" title="Also load to Input">+ Input</button>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- Card 2: Model Selection -->
+            <div class="card">
+                <div class="card-header">
+                    <span>2. Model</span>
+                    <span id="model-badge" class="badge bg-secondary" style="font-size:9px;"></span>
+                </div>
+                <div class="card-body">
+                    <select id="model-select" class="form-select mb-2" onchange="onModelChange()">
+                        <option value="">Loading models...</option>
+                    </select>
+                    <div id="model-summary" class="mt-1" style="font-size:10px; color:#666;"></div>
+                </div>
+            </div>
+
+            <!-- Card 3: Input & Alignment -->
+            <div class="card">
+                <div class="card-header">
+                    <span>3. Input & Alignment</span>
+                    <div class="d-flex gap-1">
+                        <button class="btn btn-sm" id="mode-dataset" onclick="setInputMode('dataset')" style="font-size:10px; padding:2px 6px; background:#e0e0e0;">Dataset</button>
+                        <button class="btn btn-sm" id="mode-upload" onclick="setInputMode('upload')" style="font-size:10px; padding:2px 6px;">Upload</button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <!-- Dataset mode -->
+                    <div id="dataset-mode">
+                        <div class="d-flex gap-1 mb-2">
+                            <select id="input-tooth" class="form-select" style="width:100px" onchange="loadInputStems()">
+                                <option value="">Any Type</option>
+                            </select>
+                            <button class="btn btn-primary btn-sm flex-fill" onclick="loadRandomInput()">Random</button>
+                        </div>
+                        <div id="input-sample-row" class="mb-2" style="display:none">
+                            <select id="input-stem" class="form-select" onchange="loadSelectedInput()">
+                                <option value="">Select Sample</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Upload mode -->
+                    <div id="upload-mode" style="display:none">
+                        <div class="mb-2">
+                            <label class="form-label">FDI tooth number (required)</label>
+                            <select id="upload-tooth-class" class="form-select">
+                                <optgroup label="Upper Right (11-17)">
+                                    <option value="11">11 - Central Incisor</option>
+                                    <option value="12">12 - Lateral Incisor</option>
+                                    <option value="13">13 - Canine</option>
+                                    <option value="14">14 - First Premolar</option>
+                                    <option value="15">15 - Second Premolar</option>
+                                    <option value="16">16 - First Molar</option>
+                                    <option value="17">17 - Second Molar</option>
+                                </optgroup>
+                                <optgroup label="Upper Left (21-27)">
+                                    <option value="21">21 - Central Incisor</option>
+                                    <option value="22">22 - Lateral Incisor</option>
+                                    <option value="23">23 - Canine</option>
+                                    <option value="24">24 - First Premolar</option>
+                                    <option value="25">25 - Second Premolar</option>
+                                    <option value="26">26 - First Molar</option>
+                                    <option value="27">27 - Second Molar</option>
+                                </optgroup>
+                            </select>
+                        </div>
+                        <div class="d-flex gap-1 mb-2">
+                            <button class="btn btn-primary btn-sm flex-fill" onclick="document.getElementById('file-input').click()">Select File (.obj/.ply/.stl)</button>
+                        </div>
+                        <input type="file" id="file-input" accept=".obj,.ply,.stl" style="display:none" onchange="handleFileUpload(event)">
+                    </div>
+
+                    <div id="input-info" style="font-size:11px; color:#666; margin-bottom:8px;"></div>
+
+                    <button id="save-btn" class="btn btn-outline-secondary btn-sm w-100" onclick="saveAlignedMesh()" disabled>
+                        Save .obj
+                    </button>
+                </div>
+            </div>
+
+            <!-- Display Options -->
+            <div class="card">
+                <div class="card-header">
+                    <span>Display Options</span>
+                </div>
+                <div class="card-body py-2">
+                    <div class="toggle-row">
+                        <input type="checkbox" id="show-template" checked onchange="updateDisplay()">
+                        <span class="toggle-label" style="flex:1">Template</span>
+                        <label class="mesh-toggle" title="Toggle Mesh/Points">
+                            <input type="checkbox" id="mesh-template" checked onchange="updateMeshMode('template')">
+                            <span class="mesh-toggle-label"></span>
+                        </label>
+                        <span class="color-indicator" style="background:#2196F3"></span>
+                    </div>
+                    <div class="toggle-row">
+                        <input type="checkbox" id="show-raw" onchange="updateDisplay()">
+                        <span class="toggle-label" style="flex:1">Raw</span>
+                        <label class="mesh-toggle" title="Toggle Mesh/Points">
+                            <input type="checkbox" id="mesh-raw" checked onchange="updateMeshMode('raw')">
+                            <span class="mesh-toggle-label"></span>
+                        </label>
+                        <span class="color-indicator" style="background:#9E9E9E"></span>
+                    </div>
+                    <div class="toggle-row">
+                        <input type="checkbox" id="show-preprocessed" onchange="updateDisplay()">
+                        <span class="toggle-label" style="flex:1">Preprocessed</span>
+                        <label class="mesh-toggle" title="Toggle Mesh/Points">
+                            <input type="checkbox" id="mesh-preprocessed" checked onchange="updateMeshMode('preprocessed')">
+                            <span class="mesh-toggle-label"></span>
+                        </label>
+                        <span class="color-indicator" style="background:#4CAF50"></span>
+                    </div>
+                    <div class="toggle-row">
+                        <input type="checkbox" id="show-aligned" checked onchange="updateDisplay()">
+                        <span class="toggle-label" style="flex:1">Aligned</span>
+                        <label class="mesh-toggle" title="Toggle Mesh/Points">
+                            <input type="checkbox" id="mesh-aligned" checked onchange="updateMeshMode('aligned')">
+                            <span class="mesh-toggle-label"></span>
+                        </label>
+                        <span class="color-indicator" style="background:#F44336"></span>
+                    </div>
+                    <div class="toggle-row">
+                        <input type="checkbox" id="show-xy" onchange="updatePlanes()">
+                        <span class="toggle-label" style="flex:1" title="XY plane (z = 0) is perpendicular to the Z / Occlusogingival axis">XY &perp; Z &middot; Occlusogingival</span>
+                        <span class="plane-dot plane-xy"></span>
+                    </div>
+                    <div class="toggle-row">
+                        <input type="checkbox" id="show-xz" onchange="updatePlanes()">
+                        <span class="toggle-label" style="flex:1" title="XZ plane (y = 0) is perpendicular to the Y / Buccolingual axis">XZ &perp; Y &middot; Buccolingual</span>
+                        <span class="plane-dot plane-xz"></span>
+                    </div>
+                    <div class="toggle-row">
+                        <input type="checkbox" id="show-yz" onchange="updatePlanes()">
+                        <span class="toggle-label" style="flex:1" title="YZ plane (x = 0) is perpendicular to the X / Mesiodistal axis">YZ &perp; X &middot; Mesiodistal</span>
+                        <span class="plane-dot plane-yz"></span>
+                    </div>
+                </div>
+
+                <!-- Extended Settings (collapsible) -->
+                <details class="extended-settings">
+                    <summary>Advanced Settings</summary>
+                    <div class="settings-content">
+                        <div class="settings-row">
+                            <span>Template</span>
+                            <input type="color" id="color-template" value="#2196f3" onchange="updateColor('template', this.value)">
+                            <input type="range" id="opacity-template" min="0" max="100" value="35" onchange="updateOpacity('template', this.value)">
+                            <span class="opacity-val">35%</span>
+                        </div>
+                        <div class="settings-row">
+                            <span>Raw</span>
+                            <input type="color" id="color-raw" value="#9e9e9e" onchange="updateColor('raw', this.value)">
+                            <input type="range" id="opacity-raw" min="0" max="100" value="60" onchange="updateOpacity('raw', this.value)">
+                            <span class="opacity-val">60%</span>
+                        </div>
+                        <div class="settings-row">
+                            <span>Preprocessed</span>
+                            <input type="color" id="color-preprocessed" value="#4caf50" onchange="updateColor('preprocessed', this.value)">
+                            <input type="range" id="opacity-preprocessed" min="0" max="100" value="25" onchange="updateOpacity('preprocessed', this.value)">
+                            <span class="opacity-val">25%</span>
+                        </div>
+                        <div class="settings-row">
+                            <span>Aligned</span>
+                            <input type="color" id="color-aligned" value="#f44336" onchange="updateColor('aligned', this.value)">
+                            <input type="range" id="opacity-aligned" min="0" max="100" value="70" onchange="updateOpacity('aligned', this.value)">
+                            <span class="opacity-val">70%</span>
+                        </div>
+                        <div class="settings-row">
+                            <span>Planes</span>
+                            <span style="width:26px"></span>
+                            <input type="range" id="opacity-planes" min="0" max="100" value="20" onchange="updateOpacity('planes', this.value)">
+                            <span class="opacity-val">20%</span>
+                        </div>
+                        <div class="settings-buttons">
+                            <button class="btn btn-sm btn-outline-primary" onclick="saveDisplaySettings()">Save Display</button>
+                            <button class="btn btn-sm btn-outline-primary" onclick="saveCameraSettings()">Save Camera</button>
+                        </div>
+                        <div class="settings-buttons">
+                            <button class="btn btn-sm btn-outline-secondary" onclick="resetDisplaySettings()">Reset Display</button>
+                            <button class="btn btn-sm btn-outline-secondary" onclick="resetCameraSettings()">Reset Camera</button>
+                        </div>
+                    </div>
+                </details>
+            </div>
+
+        </div>
+
+        <!-- 3D Viewer -->
+        <div class="viewer">
+            <div id="canvas-container"></div>
+
+            <!-- Camera controls -->
+            <div class="camera-controls">
+                <button class="btn" onclick="resetCamera()">Reset</button>
+                <button class="btn" onclick="viewFront()">Front</button>
+                <button class="btn" onclick="viewTop()">Top</button>
+                <button class="btn" onclick="viewSide()">Side</button>
+            </div>
+
+            <div class="status-bar" id="status-bar">Ready</div>
+        </div>
+
+        <!-- Right Info Panel -->
+        <div class="info-panel">
+            <h6>Mesh Info</h6>
+            <div id="mesh-info-log">
+                <div style="color:#999">No mesh loaded</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script async src="https://unpkg.com/es-module-shims@1.8.0/dist/es-module-shims.js"></script>
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // ============== Three.js Setup ==============
+        let scene, camera, renderer, controls;
+        let templateMesh = null, rawMesh = null, preprocessedMesh = null, alignedMesh = null;
+        let planeXY = null, planeXZ = null, planeYZ = null;
+        let currentInput = null;
+        let currentAligned = null;
+        let currentTemplate = null;
+
+        function getMeshMode(type) {
+            return document.getElementById('mesh-' + type)?.checked ?? true;
+        }
+
+        const DEFAULT_COLORS = {
+            template: 0x2196F3,
+            raw: 0x9E9E9E,
+            preprocessed: 0x4CAF50,
+            aligned: 0xF44336,
+        };
+        let COLORS = { ...DEFAULT_COLORS };
+        const DEFAULT_OPACITIES = { template: 0.35, raw: 0.6, preprocessed: 0.25, aligned: 0.7, planes: 0.2 };
+        let OPACITIES = { ...DEFAULT_OPACITIES };
+
+        // Settings functions
+        function hexToThreeColor(hex) {
+            return parseInt(hex.replace('#', ''), 16);
+        }
+        function threeColorToHex(color) {
+            return '#' + color.toString(16).padStart(6, '0');
+        }
+
+        function updateColor(type, hexColor) {
+            COLORS[type] = hexToThreeColor(hexColor);
+            document.querySelector(`.toggle-row:has(#show-${type}) .color-indicator`).style.background = hexColor;
+            rebuildAllMeshes();
+        }
+
+        function updateOpacity(type, value) {
+            OPACITIES[type] = value / 100;
+            document.querySelector(`#opacity-${type}`).nextElementSibling.textContent = value + '%';
+            if (type === 'planes') {
+                [planeXY, planeXZ, planeYZ].forEach(p => { if (p) p.material.opacity = OPACITIES.planes; });
+            } else {
+                rebuildAllMeshes();
+            }
+        }
+
+        async function saveDisplaySettings() {
+            const settings = {
+                colors: {
+                    template: threeColorToHex(COLORS.template),
+                    raw: threeColorToHex(COLORS.raw),
+                    preprocessed: threeColorToHex(COLORS.preprocessed),
+                    aligned: threeColorToHex(COLORS.aligned),
+                },
+                opacities: { ...OPACITIES }
+            };
+            try {
+                await fetch('/api/settings/display', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(settings)
+                });
+                setStatus('Display settings saved');
+            } catch (e) {
+                setStatus('Error saving settings: ' + e.message);
+            }
+        }
+
+        async function saveCameraSettings() {
+            const settings = {
+                position: { x: camera.position.x, y: camera.position.y, z: camera.position.z },
+                target: { x: controls.target.x, y: controls.target.y, z: controls.target.z }
+            };
+            try {
+                await fetch('/api/settings/camera', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(settings)
+                });
+                setStatus('Camera settings saved');
+            } catch (e) {
+                setStatus('Error saving settings: ' + e.message);
+            }
+        }
+
+        function resetDisplaySettings() {
+            COLORS = { ...DEFAULT_COLORS };
+            OPACITIES = { ...DEFAULT_OPACITIES };
+            // Update UI
+            ['template', 'raw', 'preprocessed', 'aligned'].forEach(type => {
+                document.getElementById('color-' + type).value = threeColorToHex(DEFAULT_COLORS[type]);
+                const pct = Math.round(DEFAULT_OPACITIES[type] * 100);
+                document.getElementById('opacity-' + type).value = pct;
+                document.querySelector(`#opacity-${type}`).nextElementSibling.textContent = pct + '%';
+                document.querySelector(`.toggle-row:has(#show-${type}) .color-indicator`).style.background = threeColorToHex(DEFAULT_COLORS[type]);
+            });
+            // Planes opacity
+            const planesPct = Math.round(DEFAULT_OPACITIES.planes * 100);
+            document.getElementById('opacity-planes').value = planesPct;
+            document.querySelector('#opacity-planes').nextElementSibling.textContent = planesPct + '%';
+            [planeXY, planeXZ, planeYZ].forEach(p => { if (p) p.material.opacity = DEFAULT_OPACITIES.planes; });
+            rebuildAllMeshes();
+            setStatus('Display reset to defaults');
+        }
+
+        function resetCameraSettings() {
+            camera.position.set(0.8, 0.8, 0.8);
+            controls.target.set(0, 0, 0);
+            controls.update();
+            setStatus('Camera reset');
+        }
+
+        async function loadSettings() {
+            try {
+                const resp = await fetch('/api/settings');
+                const data = await resp.json();
+                if (data.display) {
+                    ['template', 'raw', 'preprocessed', 'aligned'].forEach(type => {
+                        if (data.display.colors?.[type]) {
+                            COLORS[type] = hexToThreeColor(data.display.colors[type]);
+                            document.getElementById('color-' + type).value = data.display.colors[type];
+                            document.querySelector(`.toggle-row:has(#show-${type}) .color-indicator`).style.background = data.display.colors[type];
+                        }
+                        if (data.display.opacities?.[type] !== undefined) {
+                            OPACITIES[type] = data.display.opacities[type];
+                            const pct = Math.round(data.display.opacities[type] * 100);
+                            document.getElementById('opacity-' + type).value = pct;
+                            document.querySelector(`#opacity-${type}`).nextElementSibling.textContent = pct + '%';
+                        }
+                    });
+                    if (data.display.opacities?.planes !== undefined) {
+                        OPACITIES.planes = data.display.opacities.planes;
+                        const pct = Math.round(OPACITIES.planes * 100);
+                        document.getElementById('opacity-planes').value = pct;
+                        document.querySelector('#opacity-planes').nextElementSibling.textContent = pct + '%';
+                        [planeXY, planeXZ, planeYZ].forEach(p => { if (p) p.material.opacity = OPACITIES.planes; });
+                    }
+                }
+                if (data.camera) {
+                    camera.position.set(data.camera.position.x, data.camera.position.y, data.camera.position.z);
+                    controls.target.set(data.camera.target.x, data.camera.target.y, data.camera.target.z);
+                    controls.update();
+                }
+            } catch (e) {
+                // Settings not found, use defaults
+            }
+        }
+
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xe8e8e8);
+
+            camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.01, 100);
+            camera.position.set(0.8, 0.8, 0.8);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+
+            controls = new OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.1;
+
+            // Lights
+            scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+            const dir1 = new THREE.DirectionalLight(0xffffff, 0.8);
+            dir1.position.set(5, 5, 5);
+            scene.add(dir1);
+            const dir2 = new THREE.DirectionalLight(0xffffff, 0.4);
+            dir2.position.set(-5, -5, -5);
+            scene.add(dir2);
+
+            // Axes
+            scene.add(new THREE.AxesHelper(0.5));
+
+            // Reference planes
+            createPlanes();
+
+            window.addEventListener('resize', onResize);
+            // Observe container size so sidebar/info-panel reflows resize the canvas too.
+            if (typeof ResizeObserver !== 'undefined') {
+                new ResizeObserver(onResize).observe(container);
+            }
+            animate();
+
+            // Initialize
+            loadModels();
+            loadToothTypes();
+        }
+
+        function createPlanes() {
+            // Colors match suppl_figure_2_peraxis_rotation.png axis coding.
+            // Each plane uses the color of the axis it is perpendicular to.
+            const size = 1;
+            const opacity = OPACITIES.planes ?? 0.2;
+
+            const geoXY = new THREE.PlaneGeometry(size, size);
+            planeXY = new THREE.Mesh(geoXY, new THREE.MeshBasicMaterial({
+                color: 0x1E88E5, transparent: true, opacity, side: THREE.DoubleSide
+            }));
+            planeXY.visible = false;
+            scene.add(planeXY);
+
+            const geoXZ = new THREE.PlaneGeometry(size, size);
+            planeXZ = new THREE.Mesh(geoXZ, new THREE.MeshBasicMaterial({
+                color: 0x43A047, transparent: true, opacity, side: THREE.DoubleSide
+            }));
+            planeXZ.rotation.x = Math.PI / 2;
+            planeXZ.visible = false;
+            scene.add(planeXZ);
+
+            const geoYZ = new THREE.PlaneGeometry(size, size);
+            planeYZ = new THREE.Mesh(geoYZ, new THREE.MeshBasicMaterial({
+                color: 0xE53935, transparent: true, opacity, side: THREE.DoubleSide
+            }));
+            planeYZ.rotation.y = Math.PI / 2;
+            planeYZ.visible = false;
+            scene.add(planeYZ);
+        }
+
+        function updatePlanes() {
+            planeXY.visible = document.getElementById('show-xy').checked;
+            planeXZ.visible = document.getElementById('show-xz').checked;
+            planeYZ.visible = document.getElementById('show-yz').checked;
+        }
+
+        function onResize() {
+            const container = document.getElementById('canvas-container');
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        function setStatus(msg) {
+            document.getElementById('status-bar').textContent = msg;
+        }
+
+        // Format model name for display (e.g., "pointnet_icppca" -> "PointNet-PCA+ICP")
+        function formatModelName(name) {
+            const mapping = {
+                'pointnet': 'PointNet',
+                'pointnet2': 'PointNet++',
+                'pointnetvae': 'PointNet VAE',
+                'pointnet_icppca': 'PointNet-PCA+ICP',
+                'icppca': 'PCA+ICP',
+                'icp': 'ICP Only',
+            };
+            return mapping[name] || name.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+        }
+
+        // ============== Mesh Creation ==============
+
+        function createMesh(data, color, useMesh = true, opacity = 0.85) {
+            const vertices = new Float32Array(data.vertices);
+            const geometry = new THREE.BufferGeometry();
+            geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+
+            if (useMesh && data.faces && data.faces.length > 0) {
+                geometry.setIndex(data.faces);
+                geometry.computeVertexNormals();
+                return new THREE.Mesh(geometry, new THREE.MeshPhongMaterial({
+                    color, flatShading: true, side: THREE.DoubleSide,
+                    transparent: true, opacity: opacity,
+                    depthWrite: opacity >= 0.99,  // Disable depth write for transparent objects
+                }));
+            } else {
+                const pts = data.points && data.points.length > 0
+                    ? new Float32Array(data.points)
+                    : vertices;
+                const ptGeo = new THREE.BufferGeometry();
+                ptGeo.setAttribute('position', new THREE.BufferAttribute(pts, 3));
+                return new THREE.Points(ptGeo, new THREE.PointsMaterial({
+                    color, size: 0.003, opacity: opacity, transparent: true,
+                    depthWrite: opacity >= 0.99,
+                }));
+            }
+        }
+
+        function clearMesh(meshRef) {
+            if (meshRef) {
+                scene.remove(meshRef);
+                if (meshRef.geometry) meshRef.geometry.dispose();
+                if (meshRef.material) meshRef.material.dispose();
+            }
+            return null;
+        }
+
+        function updateDisplay() {
+            if (templateMesh) templateMesh.visible = document.getElementById('show-template').checked;
+            if (rawMesh) rawMesh.visible = document.getElementById('show-raw').checked;
+            if (preprocessedMesh) preprocessedMesh.visible = document.getElementById('show-preprocessed').checked;
+            if (alignedMesh) alignedMesh.visible = document.getElementById('show-aligned').checked;
+        }
+
+        function updateMeshMode(type) {
+            // Rebuild only the specified mesh type
+            if (type === 'template' && currentTemplate) {
+                templateMesh = clearMesh(templateMesh);
+                templateMesh = createMesh(currentTemplate, COLORS.template, getMeshMode('template'), OPACITIES.template);
+                scene.add(templateMesh);
+            } else if (type === 'raw' && currentInput?.raw) {
+                rawMesh = clearMesh(rawMesh);
+                rawMesh = createMesh(currentInput.raw, COLORS.raw, getMeshMode('raw'), OPACITIES.raw);
+                scene.add(rawMesh);
+            } else if (type === 'preprocessed' && currentInput?.preprocessed) {
+                preprocessedMesh = clearMesh(preprocessedMesh);
+                preprocessedMesh = createMesh(currentInput.preprocessed, COLORS.preprocessed, getMeshMode('preprocessed'), OPACITIES.preprocessed);
+                scene.add(preprocessedMesh);
+            } else if (type === 'aligned' && currentAligned) {
+                alignedMesh = clearMesh(alignedMesh);
+                alignedMesh = createMesh(currentAligned, COLORS.aligned, getMeshMode('aligned'), OPACITIES.aligned);
+                scene.add(alignedMesh);
+            }
+            updateDisplay();
+        }
+
+        function rebuildAllMeshes() {
+            if (currentTemplate) {
+                templateMesh = clearMesh(templateMesh);
+                templateMesh = createMesh(currentTemplate, COLORS.template, getMeshMode('template'), OPACITIES.template);
+                scene.add(templateMesh);
+            }
+            if (currentInput) {
+                if (currentInput.raw) {
+                    rawMesh = clearMesh(rawMesh);
+                    rawMesh = createMesh(currentInput.raw, COLORS.raw, getMeshMode('raw'), OPACITIES.raw);
+                    scene.add(rawMesh);
+                }
+                if (currentInput.preprocessed) {
+                    preprocessedMesh = clearMesh(preprocessedMesh);
+                    preprocessedMesh = createMesh(currentInput.preprocessed, COLORS.preprocessed, getMeshMode('preprocessed'), OPACITIES.preprocessed);
+                    scene.add(preprocessedMesh);
+                }
+            }
+            if (currentAligned) {
+                alignedMesh = clearMesh(alignedMesh);
+                alignedMesh = createMesh(currentAligned, COLORS.aligned, getMeshMode('aligned'), OPACITIES.aligned);
+                scene.add(alignedMesh);
+            }
+            updateDisplay();
+        }
+
+        // ============== Camera ==============
+
+        function resetCamera() {
+            camera.position.set(0.8, 0.8, 0.8);
+            controls.target.set(0, 0, 0);
+            controls.update();
+        }
+
+        function viewFront() {
+            camera.position.set(0, 0, 1);
+            controls.target.set(0, 0, 0);
+            controls.update();
+        }
+
+        function viewTop() {
+            camera.position.set(0, 1, 0);
+            controls.target.set(0, 0, 0);
+            controls.update();
+        }
+
+        function viewSide() {
+            camera.position.set(1, 0, 0);
+            controls.target.set(0, 0, 0);
+            controls.update();
+        }
+
+        // ============== Card 1: Template ==============
+
+        function onTemplateSourceChange() {
+            const source = document.getElementById('template-source').value;
+            document.getElementById('template-selector').style.display = source === 'templates' ? 'block' : 'none';
+            document.getElementById('data-selector').style.display = source === 'data' ? 'block' : 'none';
+        }
+
+        function setActiveTemplateButton(id) {
+            const buttons = document.querySelectorAll('#template-selector button');
+            buttons.forEach((b, i) => {
+                b.classList.toggle('active', i === id);
+                b.classList.toggle('btn-primary', i === id);
+                b.classList.toggle('btn-outline-secondary', i !== id);
+            });
+        }
+
+        async function loadTemplate(id) {
+            setStatus(`Loading template U${id+1}...`);
+            try {
+                const resp = await fetch(`/api/dataset/template/${id}`);
+                const data = await resp.json();
+                if (!data.success) throw new Error(data.error);
+
+                currentTemplate = data;  // Store template data
+                templateMesh = clearMesh(templateMesh);
+                templateMesh = createMesh(data, COLORS.template, getMeshMode('template'), OPACITIES.template);
+                scene.add(templateMesh);
+
+                setActiveTemplateButton(id);
+                logMeshInfo('Template', data, data.vertices);
+                setStatus('Template ' + data.metadata.pair_class + ' loaded');
+                updateDisplay();
+            } catch (e) {
+                setStatus(`Error: ${e.message}`);
+            }
+        }
+
+        async function loadDataStems() {
+            const tooth = document.getElementById('data-tooth').value;
+            if (!tooth) return;
+
+            try {
+                // Use processed dataset endpoint with tooth_class
+                const resp = await fetch(`/api/processed/stems/${tooth}`);
+                const data = await resp.json();
+                if (!data.success) throw new Error(data.error);
+
+                const select = document.getElementById('data-stem');
+                select.innerHTML = '<option value="">Sample</option>';
+                data.stems.forEach(s => {
+                    select.innerHTML += `<option value="${s}">${s}</option>`;
+                });
+            } catch (e) {
+                setStatus(`Error: ${e.message}`);
+            }
+        }
+
+        async function loadDataSample() {
+            const tooth = document.getElementById('data-tooth').value;
+            const stem = document.getElementById('data-stem').value;
+            if (!tooth || !stem) return;
+
+            setStatus(`Loading ${tooth}/${stem} as template...`);
+            try {
+                // Use processed dataset endpoint with tooth_class/stem
+                const resp = await fetch(`/api/processed/sample/${tooth}/${stem}`);
+                const data = await resp.json();
+                if (!data.success) throw new Error(data.error);
+
+                // Add display-friendly fields
+                data.tooth_type = data.tooth_class || tooth;
+                data.stem = data.stem || stem;
+                const toothNum = parseInt(data.tooth_type);
+                data.is_left = (toothNum >= 21 && toothNum <= 28) || (toothNum >= 31 && toothNum <= 38);
+
+                currentTemplate = data;  // Store template data
+                templateMesh = clearMesh(templateMesh);
+                templateMesh = createMesh(data, COLORS.template, getMeshMode('template'), OPACITIES.template);
+                scene.add(templateMesh);
+
+                logMeshInfo('Template', data, data.vertices);
+                setStatus(`Template: ${tooth}/${stem}`);
+                updateDisplay();
+            } catch (e) {
+                setStatus(`Error: ${e.message}`);
+            }
+        }
+
+        async function loadDataSampleAndInput() {
+            const tooth = document.getElementById('data-tooth').value;
+            const stem = document.getElementById('data-stem').value;
+            if (!tooth || !stem) return;
+
+            // Load as template
+            await loadDataSample();
+
+            // Also load to Input section using raw pipeline
+            setStatus(`Loading ${tooth}/${stem} to input...`);
+            try {
+                // Update Input dropdowns
+                document.getElementById('input-tooth').value = tooth;
+                await loadInputStems(stem);
+
+                // Load via pipeline
+                const resp = await fetch(`/api/pipeline/process/${tooth}/${stem}`);
+                const data = await resp.json();
+                if (data.error) throw new Error(data.error);
+
+                displayInput(data);
+                setStatus(`Template + Input: ${tooth}/${stem}`);
+            } catch (e) {
+                setStatus(`Error loading input: ${e.message}`);
+            }
+        }
+
+        // ============== Input Mode Toggle ==============
+
+        function setInputMode(mode) {
+            document.getElementById('dataset-mode').style.display = mode === 'dataset' ? 'block' : 'none';
+            document.getElementById('upload-mode').style.display = mode === 'upload' ? 'block' : 'none';
+            document.getElementById('mode-dataset').style.background = mode === 'dataset' ? '#e0e0e0' : 'transparent';
+            document.getElementById('mode-upload').style.background = mode === 'upload' ? '#e0e0e0' : 'transparent';
+        }
+
+        // ============== Card 2: Model Selection ==============
+
+        let modelsData = null;
+
+        async function loadModels() {
+            try {
+                const resp = await fetch('/api/models');
+                const data = await resp.json();
+                if (!data.success) throw new Error(data.error);
+
+                modelsData = data;
+                const select = document.getElementById('model-select');
+                while (select.firstChild) select.removeChild(select.firstChild);
+
+                data.models.forEach(m => {
+                    const opt = document.createElement('option');
+                    opt.value = m.session;
+                    opt.textContent = m.display_name;
+                    if (!m.has_checkpoint && m.model_type !== 'icp' && m.model_type !== 'icppca' && m.model_type !== 'pcaicp_pointnet') {
+                        opt.textContent += ' (no checkpoint)';
+                        opt.disabled = true;
+                    }
+                    select.appendChild(opt);
+                });
+
+                // Select current model
+                if (data.current) {
+                    select.value = data.current;
+                    const current = data.models.find(m => m.session === data.current);
+                    if (current) {
+                        updateModelBadge(current.model_type, current.display_name);
+                    }
+                }
+            } catch (e) {
+                setStatus('Error loading models: ' + e.message);
+            }
+        }
+
+        function updateModelBadge(modelType, displayName) {
+            const badge = document.getElementById('model-badge');
+            badge.textContent = displayName;
+            // Color based on model type category
+            const isClassical = ['icp', 'icppca', 'pcaicp_pointnet'].includes(modelType);
+            badge.className = 'badge ' + (isClassical ? 'bg-warning text-dark' : 'bg-primary');
+        }
+
+        async function onModelChange() {
+            const session = document.getElementById('model-select').value;
+            if (!session) return;
+
+            const model = modelsData?.models?.find(m => m.session === session);
+            const displayName = model?.display_name || session;
+
+            setStatus('Loading ' + displayName + '...');
+            document.getElementById('model-summary').textContent = 'Loading...';
+            try {
+                const resp = await fetch('/api/model/load', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ session })
+                });
+                const data = await resp.json();
+                if (!data.success) throw new Error(data.error);
+
+                updateModelBadge(data.model_type, data.display_name);
+                document.getElementById('model-summary').textContent =
+                    data.display_name + ' | scale: ' + data.global_scale.toFixed(6);
+                setStatus('Loaded ' + data.display_name);
+
+                // Re-run inference on the currently loaded sample so the viewer
+                // reflects the new model's alignment immediately.
+                if (currentInput && currentInput.tooth_type && currentInput.stem) {
+                    const t = currentInput.tooth_type, s = currentInput.stem;
+                    setStatus(`Re-running ${data.display_name} on ${t}/${s}...`);
+                    const r = await fetch(`/api/pipeline/process/${t}/${s}`);
+                    const pd = await r.json();
+                    if (pd.success) displayInput(pd);
+                }
+            } catch (e) {
+                document.getElementById('model-summary').textContent = 'Error: ' + e.message;
+                setStatus('Error: ' + e.message);
+            }
+        }
+
+        // ============== Card 3: Input Data ==============
+
+        async function loadToothTypes() {
+            try {
+                const resp = await fetch('/api/data/tooth_types');
+                const data = await resp.json();
+                if (!data.success) throw new Error(data.error);
+
+                // Populate both tooth selectors (template data-tooth and input-tooth)
+                ['data-tooth', 'input-tooth'].forEach(id => {
+                    const select = document.getElementById(id);
+                    const isInput = id === 'input-tooth';
+                    select.innerHTML = isInput ? '<option value="">Any</option>' : '<option value="">Type</option>';
+                    data.tooth_types.forEach(t => {
+                        if (t.is_upper) {
+                            select.innerHTML += `<option value="${t.type}">${t.type} (${t.count})</option>`;
+                        }
+                    });
+                });
+            } catch (e) {
+                console.error('Failed to load tooth types:', e);
+            }
+        }
+
+        async function loadInputStems(selectStem = null) {
+            const tooth = document.getElementById('input-tooth').value;
+            const sampleRow = document.getElementById('input-sample-row');
+            const stemSelect = document.getElementById('input-stem');
+
+            if (!tooth) {
+                // Hide sample row when "Any Type" is selected
+                sampleRow.style.display = 'none';
+                return;
+            }
+
+            // Show sample row and populate
+            sampleRow.style.display = 'flex';
+            stemSelect.innerHTML = '<option value="">Loading...</option>';
+
+            try {
+                const resp = await fetch(`/api/data/stems/${tooth}`);
+                const data = await resp.json();
+                if (!data.success) throw new Error(data.error);
+
+                stemSelect.innerHTML = '<option value="">Select Sample</option>';
+                data.stems.forEach(s => {
+                    stemSelect.innerHTML += `<option value="${s}">${s}</option>`;
+                });
+
+                // Auto-select stem if provided
+                if (selectStem) {
+                    stemSelect.value = selectStem;
+                }
+            } catch (e) {
+                setStatus(`Error: ${e.message}`);
+            }
+        }
+
+        async function loadRandomInput() {
+            const toothType = document.getElementById('input-tooth').value;
+            const toothLabel = toothType || 'any';
+            setStatus(`Loading random ${toothLabel} sample...`);
+            try {
+                const url = toothType
+                    ? `/api/pipeline/random?tooth_type=${toothType}`
+                    : '/api/pipeline/random';
+                const resp = await fetch(url);
+                const data = await resp.json();
+                if (!data.success) throw new Error(data.error);
+
+                displayInput(data);
+
+                // Update dropdowns to reflect loaded sample
+                if (data.tooth_type && data.stem) {
+                    const toothSelect = document.getElementById('input-tooth');
+                    // Always set tooth type and reload stems
+                    toothSelect.value = data.tooth_type;
+                    await loadInputStems(data.stem);
+                }
+            } catch (e) {
+                setStatus(`Error: ${e.message}`);
+            }
+        }
+
+        async function loadSelectedInput() {
+            const tooth = document.getElementById('input-tooth').value;
+            const stem = document.getElementById('input-stem').value;
+            if (!tooth || !stem) {
+                setStatus('Select tooth type and sample');
+                return;
+            }
+
+            setStatus(`Loading ${tooth}/${stem}...`);
+            try {
+                const resp = await fetch(`/api/pipeline/process/${tooth}/${stem}`);
+                const data = await resp.json();
+                if (!data.success) throw new Error(data.error);
+
+                displayInput(data);
+            } catch (e) {
+                setStatus(`Error: ${e.message}`);
+            }
+        }
+
+        function displayInput(data) {
+            currentInput = data;
+            currentAligned = data.aligned;  // Pipeline already computes alignment
+
+            // Clear old meshes
+            rawMesh = clearMesh(rawMesh);
+            preprocessedMesh = clearMesh(preprocessedMesh);
+            alignedMesh = clearMesh(alignedMesh);
+
+            // Create meshes with individual mesh modes and opacities
+            rawMesh = createMesh(data.raw, COLORS.raw, getMeshMode('raw'), OPACITIES.raw);
+            scene.add(rawMesh);
+
+            preprocessedMesh = createMesh(data.preprocessed, COLORS.preprocessed, getMeshMode('preprocessed'), OPACITIES.preprocessed);
+            scene.add(preprocessedMesh);
+
+            alignedMesh = createMesh(data.aligned, COLORS.aligned, getMeshMode('aligned'), OPACITIES.aligned);
+            scene.add(alignedMesh);
+
+            // Update info - brief since details in right panel
+            const side = data.is_left ? 'L' : 'R';
+            document.getElementById('input-info').textContent = data.tooth_type + '/' + data.stem + ' (' + side + ')';
+
+            // Enable save button
+            document.getElementById('save-btn').disabled = false;
+
+            // Show stats and log all mesh info
+            showAlignmentStats(data);
+            logMeshInfo('Input', data);
+            logMeshInfo('Aligned', data, data.aligned?.vertices);
+
+            // Auto-load matching template, then show final status
+            const modelName = data.metadata?.display_name || '';
+            const finalStatus = data.tooth_type + '/' + data.stem + ' | ' + modelName + ' | ' + data.metadata.num_vertices + ' verts';
+
+            autoLoadTemplate(data.tooth_type).then(() => {
+                setStatus(finalStatus);
+            });
+            updateDisplay();
+        }
+
+        // Auto-load the template matching a tooth type (FDI number -> template index)
+        async function autoLoadTemplate(toothType) {
+            if (!toothType) return;
+            // FDI to pair class index: 11->0, 12->1, ..., 17->6, 21->0, 22->1, ...
+            const fdi = parseInt(toothType);
+            const lastDigit = fdi % 10;  // 1-7
+            if (lastDigit >= 1 && lastDigit <= 7) {
+                await loadTemplate(lastDigit - 1);
+            }
+        }
+
+        // Global mesh info state
+        let meshInfoState = { template: null, input: null, aligned: null };
+
+        function logMeshInfo(source, data, vertices = null) {
+            // Store mesh info by source type
+            if (source === 'Template') {
+                meshInfoState.template = { data, vertices };
+            } else if (source === 'Input') {
+                meshInfoState.input = { data, vertices };
+            } else if (source === 'Aligned') {
+                meshInfoState.aligned = { data, vertices };
+            }
+            updateMeshInfoDisplay();
+        }
+
+        function updateMeshInfoDisplay() {
+            const log = document.getElementById('mesh-info-log');
+            let html = '';
+
+            // Helper to create mesh section with full stats
+            function meshSection(title, color, data, extraInfo = '') {
+                const vertices = data.vertices || data;
+                const faces = data.faces;
+                if (!vertices || !vertices.length) return '';
+                const s = computeVertexStats(vertices);
+                const nVerts = Math.round(vertices.length / 3);
+                const nFaces = faces ? Math.round(faces.length / 3) : null;
+                return `
+                    <div class="mesh-info-section">
+                        <div class="mesh-info-title" style="color:${color}">${title}</div>
+                        ${extraInfo ? `<div style="font-size:10px; color:#666; margin-bottom:4px;">${extraInfo}</div>` : ''}
+                        <div class="mesh-info-stat"><span>Verts</span><span>${nVerts}${nFaces ? ` / ${nFaces}F` : ''}</span></div>
+                        <div class="mesh-info-stat"><span>Min</span><span>${s.min}</span></div>
+                        <div class="mesh-info-stat"><span>Max</span><span>${s.max}</span></div>
+                        <div class="mesh-info-stat"><span>Span</span><span>${s.span}</span></div>
+                        <div class="mesh-info-stat"><span>Center</span><span>${s.centroid}</span></div>
+                    </div>
+                `;
+            }
+
+            // Template
+            if (meshInfoState.template) {
+                const d = meshInfoState.template.data;
+                let info = '';
+                if (d.metadata?.pair_class) {
+                    // Alignment template (U1-U7)
+                    info = `Template ${d.metadata.pair_class}`;
+                } else if (d.tooth_type && d.stem) {
+                    // Data sample
+                    const side = d.is_left ? 'Left' : 'Right';
+                    info = `${d.tooth_type}/${d.stem} · ${side}`;
+                }
+                html += meshSection('Template', '#856404', d, info);
+            }
+
+            // Input (Raw)
+            if (meshInfoState.input) {
+                const d = meshInfoState.input.data;
+                if (d.raw?.vertices) {
+                    const side = d.is_left ? 'Left (flipped)' : 'Right';
+                    html += meshSection('Raw', '#dc3545', d.raw, `${d.tooth_type}/${d.stem} · ${side}`);
+                }
+                // Preprocessed
+                if (d.preprocessed?.vertices) {
+                    html += meshSection('Preprocessed', '#fd7e14', d.preprocessed);
+                }
+            }
+
+            // Aligned with metrics
+            if (meshInfoState.aligned) {
+                const d = meshInfoState.aligned.data;
+                const alignedData = d.aligned || d;
+
+                // Compute metrics if template available
+                let metricsHtml = '';
+                if (meshInfoState.template && alignedData?.vertices) {
+                    const templateVerts = meshInfoState.template.data.vertices;
+                    const alignedVerts = alignedData.vertices;
+                    if (templateVerts && templateVerts.length > 0) {
+                        const cd = computeChamferDistance(alignedVerts, templateVerts);
+                        metricsHtml = `
+                            <div style="margin-top:6px; padding-top:6px; border-top:1px solid #eee;">
+                                <div class="mesh-info-stat"><span>CD Template</span><span style="color:#17a2b8; font-weight:600">${cd.toFixed(6)}</span></div>
+                            </div>
+                        `;
+                    }
+                }
+                html += meshSectionWithMetrics('Aligned', '#17a2b8', alignedData, '', metricsHtml);
+            }
+
+            log.innerHTML = html || '<div style="color:#999">No mesh loaded</div>';
+        }
+
+        function computeVertexStats(vertices) {
+            const n = vertices.length / 3;
+            let minX = Infinity, minY = Infinity, minZ = Infinity;
+            let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+            let sumX = 0, sumY = 0, sumZ = 0;
+
+            for (let i = 0; i < n; i++) {
+                const x = vertices[i*3], y = vertices[i*3+1], z = vertices[i*3+2];
+                minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+                minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+                sumX += x; sumY += y; sumZ += z;
+            }
+
+            const fmt = (v) => v.toFixed(3);
+            return {
+                min: `${fmt(minX)}, ${fmt(minY)}, ${fmt(minZ)}`,
+                max: `${fmt(maxX)}, ${fmt(maxY)}, ${fmt(maxZ)}`,
+                centroid: `${fmt(sumX/n)}, ${fmt(sumY/n)}, ${fmt(sumZ/n)}`,
+                span: `${fmt(maxX-minX)}, ${fmt(maxY-minY)}, ${fmt(maxZ-minZ)}`,
+            };
+        }
+
+        // Compute Chamfer distance between two flat vertex arrays
+        function computeChamferDistance(verts1, verts2) {
+            const n1 = verts1.length / 3;
+            const n2 = verts2.length / 3;
+
+            // Subsample for performance (use max 1000 points each)
+            const step1 = Math.max(1, Math.floor(n1 / 1000));
+            const step2 = Math.max(1, Math.floor(n2 / 1000));
+
+            let sum1to2 = 0, count1 = 0;
+            for (let i = 0; i < n1; i += step1) {
+                const x1 = verts1[i*3], y1 = verts1[i*3+1], z1 = verts1[i*3+2];
+                let minDist = Infinity;
+                for (let j = 0; j < n2; j += step2) {
+                    const dx = x1 - verts2[j*3];
+                    const dy = y1 - verts2[j*3+1];
+                    const dz = z1 - verts2[j*3+2];
+                    minDist = Math.min(minDist, dx*dx + dy*dy + dz*dz);
+                }
+                sum1to2 += minDist;
+                count1++;
+            }
+
+            let sum2to1 = 0, count2 = 0;
+            for (let i = 0; i < n2; i += step2) {
+                const x2 = verts2[i*3], y2 = verts2[i*3+1], z2 = verts2[i*3+2];
+                let minDist = Infinity;
+                for (let j = 0; j < n1; j += step1) {
+                    const dx = x2 - verts1[j*3];
+                    const dy = y2 - verts1[j*3+1];
+                    const dz = z2 - verts1[j*3+2];
+                    minDist = Math.min(minDist, dx*dx + dy*dy + dz*dz);
+                }
+                sum2to1 += minDist;
+                count2++;
+            }
+
+            return (sum1to2 / count1 + sum2to1 / count2) / 2;
+        }
+
+        // Mesh section with additional metrics HTML
+        function meshSectionWithMetrics(title, color, data, extraInfo, metricsHtml) {
+            const vertices = data.vertices || data;
+            const faces = data.faces;
+            if (!vertices || !vertices.length) return '';
+            const s = computeVertexStats(vertices);
+            const nVerts = Math.round(vertices.length / 3);
+            const nFaces = faces ? Math.round(faces.length / 3) : null;
+            return `
+                <div class="mesh-info-section">
+                    <div class="mesh-info-title" style="color:${color}">${title}</div>
+                    ${extraInfo ? `<div style="font-size:10px; color:#666; margin-bottom:4px;">${extraInfo}</div>` : ''}
+                    <div class="mesh-info-stat"><span>Verts</span><span>${nVerts}${nFaces ? ` / ${nFaces}F` : ''}</span></div>
+                    <div class="mesh-info-stat"><span>Min</span><span>${s.min}</span></div>
+                    <div class="mesh-info-stat"><span>Max</span><span>${s.max}</span></div>
+                    <div class="mesh-info-stat"><span>Span</span><span>${s.span}</span></div>
+                    <div class="mesh-info-stat"><span>Center</span><span>${s.centroid}</span></div>
+                    ${metricsHtml}
+                </div>
+            `;
+        }
+
+        async function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            // Show tooth class selector for uploaded files
+            document.getElementById('upload-tooth-row').style.display = 'block';
+            const toothNum = document.getElementById('upload-tooth-class').value;
+            const modelSession = document.getElementById('model-select').value;
+
+            setStatus('Uploading ' + file.name + '...');
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('tooth_num', toothNum);
+            if (modelSession) {
+                formData.append('model_session', modelSession);
+            }
+
+            try {
+                const resp = await fetch('/api/align', { method: 'POST', body: formData });
+                const data = await resp.json();
+                if (!data.success) throw new Error(data.error);
+
+                // Display uploaded mesh
+                rawMesh = clearMesh(rawMesh);
+                preprocessedMesh = clearMesh(preprocessedMesh);
+                alignedMesh = clearMesh(alignedMesh);
+
+                currentInput = { raw: data.original };
+                currentAligned = data.aligned;
+
+                rawMesh = createMesh(data.original, COLORS.raw, getMeshMode('raw'), OPACITIES.raw);
+                scene.add(rawMesh);
+
+                alignedMesh = createMesh(data.aligned, COLORS.aligned, getMeshMode('aligned'), OPACITIES.aligned);
+                scene.add(alignedMesh);
+
+                // Auto-load template for uploaded file
+                autoLoadTemplate(document.getElementById('upload-tooth-class').value);
+
+                const modelName = data.pipeline?.display_name || '';
+                document.getElementById('input-info').textContent =
+                    'Uploaded: ' + file.name + (modelName ? ' | ' + modelName : '');
+                document.getElementById('save-btn').disabled = false;
+
+                logMeshInfo('Input', { raw: data.original });
+                logMeshInfo('Aligned', data, data.aligned?.vertices);
+
+                setStatus('Aligned ' + file.name + ' with ' + modelName + ' - ' + data.stats.num_vertices + ' verts');
+                updateDisplay();
+            } catch (e) {
+                setStatus('Error: ' + e.message);
+            }
+        }
+
+        // ============== Card 4: Alignment ==============
+
+        async function runAlignment() {
+            if (!currentInput) {
+                setStatus('Load input data first');
+                return;
+            }
+
+            // Already aligned when loaded, just re-display
+            setStatus('Alignment already computed');
+        }
+
+        function showAlignmentStats(data) {
+            // Stats now shown in right panel mesh info - nothing needed here
+        }
+
+        async function saveAlignedMesh() {
+            if (!currentAligned) {
+                setStatus('No aligned mesh to save');
+                return;
+            }
+
+            setStatus('Preparing download...');
+            try {
+                const resp = await fetch('/api/export/obj', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        vertices: currentAligned.vertices,
+                        faces: currentAligned.faces,
+                        filename: `aligned_${currentInput?.tooth_type || 'mesh'}_${currentInput?.stem || 'output'}.obj`
+                    })
+                });
+
+                if (!resp.ok) throw new Error('Export failed');
+
+                const blob = await resp.blob();
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `aligned_mesh.obj`;
+                a.click();
+                URL.revokeObjectURL(url);
+
+                setStatus('Downloaded aligned mesh');
+            } catch (e) {
+                setStatus(`Error: ${e.message}`);
+            }
+        }
+
+        // Expose functions to global scope for inline event handlers
+        window.onTemplateSourceChange = onTemplateSourceChange;
+        window.loadTemplate = loadTemplate;
+        window.loadDataStems = loadDataStems;
+        window.loadDataSample = loadDataSample;
+        window.updateDisplay = updateDisplay;
+        window.onModelChange = onModelChange;
+        window.setInputMode = setInputMode;
+        window.loadRandomInput = loadRandomInput;
+        window.handleFileUpload = handleFileUpload;
+        window.loadInputStems = loadInputStems;
+        window.loadSelectedInput = loadSelectedInput;
+        window.runAlignment = runAlignment;
+        window.saveAlignedMesh = saveAlignedMesh;
+        window.updateMeshMode = updateMeshMode;
+        window.resetCamera = resetCamera;
+        window.viewFront = viewFront;
+        window.viewTop = viewTop;
+        window.viewSide = viewSide;
+        window.updatePlanes = updatePlanes;
+        window.updateColor = updateColor;
+        window.updateOpacity = updateOpacity;
+        window.saveDisplaySettings = saveDisplaySettings;
+        window.saveCameraSettings = saveCameraSettings;
+        window.resetDisplaySettings = resetDisplaySettings;
+        window.resetCameraSettings = resetCameraSettings;
+        window.loadDataSampleAndInput = loadDataSampleAndInput;
+
+        // Initialize
+        init();
+        loadSettings();  // Restore saved display/camera settings
+    </script>
+</body>
+</html>

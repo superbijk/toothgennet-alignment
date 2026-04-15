@@ -1,0 +1,18 @@
+# ICPPCA alignment model configuration
+# Classical method - no training, just computes transforms
+# Uses PCA pre-alignment followed by ICP refinement
+
+model:
+  type: "icppca"
+
+data:
+  training_dataset_path: "instance/datasets/processed/3dteethseg_canonicalized_u1to7_dataset.hdf5"
+  n_points: 2048
+  train_ratio: 0.8
+  global_scale: 0.08075978808631606
+
+device:
+  cuda: false
+  num_workers: 4
+
+seed: 42

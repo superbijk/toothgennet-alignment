@@ -1,0 +1,119 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.pydevproject
+.settings/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Data files (large)
+*.hdf5
+*.h5
+*.npy
+*.npz
+*.ply
+*.obj
+*.stl
+*.off
+
+# Model checkpoints
+*.pt
+*.pth
+*.ckpt
+
+# Logs
+*.log
+tensorboard/
+runs/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.bak
+
+# Test outputs
+test_outputs/
+aligned/
+
+# Credentials (never commit)
+*.env
+.env.*
+credentials.json
+secrets.yaml
+
+# Instance folder (all runtime data: sessions, datasets, analysis, config)
+/instance/
+
+# Third-party sources (cloned repos, not tracked)
+alignment/models/sources/pointflow/
+alignment/models/sources/pointnet_pointnet2/
+alignment/models/sources/pointnetlk/
+alignment/models/sources/rotation_continuity/
+alignment/models/sources/pytorch_pcd_metrics/
+
+# Hidden folders
+/.*/
+!/.git/
+!/.manuscript/
+
+# Internal files not for public release
+CLAUDE.md
+
+# Manuscript build artifacts and large files
+.manuscript/**/*.png
+!.manuscript/**/materials/*.png
+.manuscript/**/*.pdf
+.manuscript/**/*.docx
+.manuscript/**/*.pptx
+.manuscript/**/*.PPTX
+!.manuscript/**/sources/templates/*.docx
+.manuscript/**/txts/
+.manuscript/**/outputs/
+.manuscript/**/sources/internal/
+.manuscript/manuscript_tooth_canonicalization/backup/
+.playwright-mcp/
+
+# Conda
+.conda/
+
+firebase-debug.log

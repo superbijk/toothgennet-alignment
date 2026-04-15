@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Model Dashboard - ToothGenNet</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background: #f5f5f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        .top-bar {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .top-bar h1 { font-size: 1.3rem; margin: 0; font-weight: 600; }
+        .top-bar a { color: rgba(255,255,255,0.8); text-decoration: none; font-size: 0.9rem; }
+        .top-bar a:hover { color: white; }
+        .container-main { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+        .actions-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+        .model-card {
+            background: white;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 16px;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .model-card.enabled { border-color: #667eea; box-shadow: 0 2px 12px rgba(102,126,234,0.15); }
+        .model-card .header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+        .model-card .header h3 { margin: 0; font-size: 1.1rem; font-weight: 600; }
+        .badge-type { font-size: 0.7rem; padding: 3px 8px; border-radius: 4px; font-weight: 500; }
+        .badge-neural { background: #e3f2fd; color: #1565c0; }
+        .badge-classical { background: #fff3e0; color: #e65100; }
+        .badge-hybrid { background: #f3e5f5; color: #7b1fa2; }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+        .stat-item { background: #f8f9fa; border-radius: 6px; padding: 8px 12px; font-size: 0.8rem; }
+        .stat-item .label { color: #666; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px; }
+        .stat-item .value { font-weight: 600; font-family: monospace; font-size: 0.85rem; color: #333; }
+        .model-card .session-name { font-size: 0.75rem; color: #999; font-family: monospace; }
+        .btn-align { font-size: 0.8rem; padding: 4px 12px; }
+        .save-indicator { font-size: 0.85rem; color: #4CAF50; display: none; }
+        .save-indicator.show { display: inline; }
+    </style>
+</head>
+<body>
+    <div class="top-bar">
+        <h1>Model Dashboard</h1>
+        <div style="display:flex; gap:16px; align-items:center;">
+            <a href="/">Home</a>
+            <a href="/process-mesh">Align Mesh</a>
+        </div>
+    </div>
+
+    <div class="container-main">
+        <div class="actions-bar">
+            <div>
+                <span id="model-count">Loading...</span>
+                <span class="save-indicator" id="save-ok">Saved</span>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button class="btn btn-sm btn-outline-secondary" onclick="selectAll()">Select All</button>
+                <button class="btn btn-sm btn-outline-secondary" onclick="selectNone()">Select None</button>
+                <button class="btn btn-sm btn-primary" onclick="saveSelection()">Save Selection</button>
+            </div>
+        </div>
+
+        <div id="models-list">
+            <div class="text-center text-muted py-4">Loading models...</div>
+        </div>
+    </div>
+
+    <script>
+        let allSessions = [];
+        let enabledSessions = new Set();
+
+        const CLASSICAL = ['icp', 'icppca', 'pcaicp_pointnet'];
+        const HYBRID = ['pointnet_icppca', 'pointnet_icppca_correction', 'pcaicp_pointnet_refine'];
+
+        async function loadDashboard() {
+            try {
+                const resp = await fetch('/api/models/dashboard');
+                const data = await resp.json();
+                if (!data.success) throw new Error(data.error);
+                allSessions = data.sessions;
+                enabledSessions = new Set(data.enabled);
+                renderModels();
+            } catch (e) {
+                document.getElementById('models-list').textContent = 'Error: ' + e.message;
+            }
+        }
+
+        function formatTime(seconds) {
+            if (!seconds) return '-';
+            if (seconds < 60) return Math.round(seconds) + 's';
+            if (seconds < 3600) return Math.round(seconds / 60) + 'min';
+            return (seconds / 3600).toFixed(1) + 'h';
+        }
+
+        function renderModels() {
+            const container = document.getElementById('models-list');
+            container.textContent = '';
+
+            allSessions.forEach(function(s) {
+                const enabled = enabledSessions.has(s.name);
+
+                // Card container
+                const card = document.createElement('div');
+                card.className = 'model-card' + (enabled ? ' enabled' : '');
+                card.id = 'card-' + s.name;
+
+                // Header row
+                const header = document.createElement('div');
+                header.className = 'header';
+
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = enabled;
+                cb.style.cssText = 'width:18px;height:18px;cursor:pointer;';
+                cb.addEventListener('change', function() { toggleModel(s.name, this.checked); });
+
+                const title = document.createElement('h3');
+                title.textContent = s.display_name;
+
+                const badge = document.createElement('span');
+                badge.className = 'badge-type';
+                if (CLASSICAL.includes(s.model_type)) {
+                    badge.classList.add('badge-classical');
+                    badge.textContent = 'Classical';
+                } else if (HYBRID.includes(s.model_type)) {
+                    badge.classList.add('badge-hybrid');
+                    badge.textContent = 'Hybrid';
+                } else {
+                    badge.classList.add('badge-neural');
+                    badge.textContent = 'Neural';
+                }
+
+                const alignBtn = document.createElement('a');
+                alignBtn.href = '/process-mesh';
+                alignBtn.className = 'btn btn-sm btn-outline-primary btn-align ms-auto';
+                alignBtn.textContent = 'Align';
+                alignBtn.addEventListener('click', function() {
+                    sessionStorage.setItem('preselect_model', s.name);
+                });
+
+                header.appendChild(cb);
+                header.appendChild(title);
+                header.appendChild(badge);
+                header.appendChild(alignBtn);
+                card.appendChild(header);
+
+                // Stats grid
+                const grid = document.createElement('div');
+                grid.className = 'stats-grid';
+
+                function addStat(label, value) {
+                    const item = document.createElement('div');
+                    item.className = 'stat-item';
+                    const lbl = document.createElement('div');
+                    lbl.className = 'label';
+                    lbl.textContent = label;
+                    const val = document.createElement('div');
+                    val.className = 'value';
+                    val.textContent = value;
+                    item.appendChild(lbl);
+                    item.appendChild(val);
+                    grid.appendChild(item);
+                }
+
+                if (s.checkpoints > 0) addStat('Checkpoints', s.checkpoints);
+                if (s.total_steps) addStat('Training Steps', s.total_steps.toLocaleString());
+                if (s.training_time) addStat('Train Time', formatTime(s.training_time));
+                if (s.val_samples) addStat('Val Samples', s.val_samples.toLocaleString());
+                if (s.final_cd_target != null) addStat('CD Target (\u00d710\u207B\u00B3)', (s.final_cd_target * 1000).toFixed(3));
+                if (s.final_cd_template != null) addStat('CD Template (\u00d710\u207B\u00B3)', (s.final_cd_template * 1000).toFixed(3));
+
+                card.appendChild(grid);
+
+                // Session name
+                const sessionLabel = document.createElement('div');
+                sessionLabel.className = 'session-name';
+                sessionLabel.textContent = s.name;
+                card.appendChild(sessionLabel);
+
+                container.appendChild(card);
+            });
+
+            document.getElementById('model-count').textContent =
+                enabledSessions.size + ' of ' + allSessions.length + ' models enabled';
+        }
+
+        function toggleModel(name, checked) {
+            if (checked) { enabledSessions.add(name); } else { enabledSessions.delete(name); }
+            var card = document.getElementById('card-' + name);
+            if (card) card.classList.toggle('enabled', checked);
+            document.getElementById('model-count').textContent =
+                enabledSessions.size + ' of ' + allSessions.length + ' models enabled';
+            document.getElementById('save-ok').classList.remove('show');
+        }
+
+        function selectAll() { allSessions.forEach(function(s) { enabledSessions.add(s.name); }); renderModels(); }
+        function selectNone() { enabledSessions.clear(); renderModels(); }
+
+        async function saveSelection() {
+            try {
+                const resp = await fetch('/api/models/save', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ available_models: Array.from(enabledSessions) })
+                });
+                const data = await resp.json();
+                if (!data.success) throw new Error(data.error);
+                document.getElementById('save-ok').classList.add('show');
+                setTimeout(function() { document.getElementById('save-ok').classList.remove('show'); }, 2000);
+            } catch (e) {
+                alert('Error saving: ' + e.message);
+            }
+        }
+
+        loadDashboard();
+    </script>
+</body>
+</html>

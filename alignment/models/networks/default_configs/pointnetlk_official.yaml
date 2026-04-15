@@ -1,0 +1,48 @@
+# PointNetLK with OFFICIAL loss (ablation)
+# Feature residual ||r||^2 + SE(3) composition ||g*igt^-1 - I||^2
+# Compare against pointnetlk.yaml which uses composition-only loss
+
+model:
+  type: "pointnetlk"
+  feature_dim: 1024
+  max_iter: 10
+  delta: 0.01
+  learn_delta: false
+  num_classes: 7
+
+data:
+  training_dataset_path: "instance/datasets/processed/3dteethseg_canonicalized_u1to7_dataset.hdf5"
+  n_points: 2048
+  train_ratio: 0.8
+  global_scale: 0.08075978808631606
+
+training:
+  batch_size: 32
+  lr: 0.001
+  weight_decay: 0.0001
+  grad_clip: 1.0
+  scheduler:
+    type: "step_plateau"
+    patience: 3000
+    factor: 0.5
+    min_lr: 0.0001
+    threshold: 0.001
+  step_mode: true
+  total_steps: 50000
+  save_every_steps: 2000
+  log_every_steps: 200
+
+loss:
+  type: "pointnetlk_official"
+  monitor_cd: true
+
+augmentation:
+  enabled: true
+  rotation_range: 3.14159
+
+device:
+  cuda: true
+  num_workers: 4
+  pin_memory: true
+
+seed: 42

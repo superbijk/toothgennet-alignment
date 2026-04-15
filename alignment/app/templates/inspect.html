@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Alignment Inspector - ToothGenNet</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            overflow: hidden;
+        }
+        #container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+        #info-panel {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0,0,0,0.7);
+            padding: 15px;
+            border-radius: 8px;
+            min-width: 250px;
+            z-index: 100;
+        }
+        #info-panel h2 {
+            margin-bottom: 10px;
+            font-size: 16px;
+            color: #6af;
+        }
+        #info-panel .info-row {
+            display: flex;
+            justify-content: space-between;
+            margin: 5px 0;
+            font-size: 13px;
+        }
+        #info-panel .label { color: #888; }
+        #info-panel .value { color: #fff; font-family: monospace; }
+        #legend {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            background: rgba(0,0,0,0.7);
+            padding: 10px 15px;
+            border-radius: 8px;
+            z-index: 100;
+        }
+        #legend .item {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+            font-size: 13px;
+        }
+        #legend .color-box {
+            width: 16px;
+            height: 16px;
+            margin-right: 8px;
+            border-radius: 3px;
+        }
+        .target-color { background: #3498db; }
+        .aligned-color { background: #f39c12; }
+        #controls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0,0,0,0.85);
+            padding: 15px;
+            border-radius: 8px;
+            z-index: 100;
+            width: 200px;
+            max-height: calc(100vh - 40px);
+            overflow-y: auto;
+        }
+        #controls h3 {
+            margin: 0 0 12px 0;
+            font-size: 14px;
+            color: #6af;
+            border-bottom: 1px solid #444;
+            padding-bottom: 8px;
+        }
+        #controls h4 {
+            margin: 10px 0 6px 0;
+            font-size: 12px;
+            color: #aaa;
+        }
+        .control-group {
+            margin-bottom: 12px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #333;
+        }
+        .control-group:last-of-type {
+            border-bottom: none;
+        }
+        #controls label {
+            display: flex;
+            align-items: center;
+            margin: 6px 0;
+            font-size: 12px;
+            color: #888;
+            gap: 6px;
+        }
+        #controls label.block-label {
+            display: block;
+        }
+        #controls input[type="range"] {
+            width: 100%;
+            margin: 4px 0;
+        }
+        #controls input[type="color"] {
+            width: 100%;
+            height: 28px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        #controls input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+        }
+        .button-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 12px;
+        }
+        #controls button {
+            padding: 8px 12px;
+            background: #6af;
+            border: none;
+            border-radius: 4px;
+            color: #000;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 12px;
+        }
+        #controls button:hover { background: #8bf; }
+        #controls button.secondary {
+            background: #555;
+            color: #fff;
+        }
+        #controls button.secondary:hover { background: #666; }
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 18px;
+            color: #888;
+        }
+        #error {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(200,50,50,0.9);
+            padding: 20px 30px;
+            border-radius: 8px;
+            display: none;
+        }
+        .back-link {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.7);
+            padding: 8px 16px;
+            border-radius: 4px;
+            color: #6af;
+            text-decoration: none;
+            z-index: 100;
+        }
+        .back-link:hover { background: rgba(0,0,0,0.9); }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <canvas id="canvas"></canvas>
+        <div id="loading">Loading...</div>
+        <div id="error"></div>
+
+        <a href="/labeler" class="back-link">Back to Labeler</a>
+
+        <div id="info-panel">
+            <h2>Sample Info</h2>
+            <div class="info-row"><span class="label">Sample ID:</span><span class="value" id="info-sample-id">-</span></div>
+            <div class="info-row"><span class="label">Dataset:</span><span class="value" id="info-dataset">-</span></div>
+            <div class="info-row"><span class="label">Method:</span><span class="value" id="info-method">-</span></div>
+            <div class="info-row"><span class="label">Tooth Class:</span><span class="value" id="info-tooth">-</span></div>
+            <div class="info-row"><span class="label">Pair Class:</span><span class="value" id="info-pair">-</span></div>
+            <div class="info-row"><span class="label">CD:</span><span class="value" id="info-cd">-</span></div>
+        </div>
+
+        <div id="legend">
+            <div class="item"><div class="color-box target-color"></div>Target (Template)</div>
+            <div class="item"><div class="color-box aligned-color"></div>Aligned (Model Output)</div>
+        </div>
+
+        <div id="controls">
+            <h3>Display Settings</h3>
+
+            <!-- Visibility toggles -->
+            <div class="control-group">
+                <label><input type="checkbox" id="show-grid" checked> Show Grid</label>
+                <label><input type="checkbox" id="show-axes" checked> Show Axes</label>
+            </div>
+
+            <!-- Target settings -->
+            <div class="control-group">
+                <h4>Target (Template)</h4>
+                <label class="block-label">Point Size</label>
+                <input type="range" id="target-point-size" min="1" max="10" value="3" step="0.5">
+                <label class="block-label">Opacity</label>
+                <input type="range" id="target-opacity" min="0" max="1" value="0.6" step="0.05">
+                <label class="block-label">Color</label>
+                <input type="color" id="target-color" value="#3498db">
+            </div>
+
+            <!-- Aligned settings -->
+            <div class="control-group">
+                <h4>Aligned (Output)</h4>
+                <label class="block-label">Point Size</label>
+                <input type="range" id="aligned-point-size" min="1" max="10" value="3" step="0.5">
+                <label class="block-label">Opacity</label>
+                <input type="range" id="aligned-opacity" min="0" max="1" value="0.8" step="0.05">
+                <label class="block-label">Color</label>
+                <input type="color" id="aligned-color" value="#f39c12">
+            </div>
+
+            <!-- Background -->
+            <div class="control-group">
+                <label class="block-label">Background Color</label>
+                <input type="color" id="bg-color" value="#1a1a2e">
+            </div>
+
+            <!-- Buttons -->
+            <div class="button-group">
+                <button onclick="resetView()">Reset View</button>
+                <button class="secondary" onclick="resetSettings()">Reset Settings</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Parse URL params
+        const params = new URLSearchParams(window.location.search);
+        const dataset = params.get('dataset');
+        const method = params.get('method');
+        const sampleId = params.get('sample_id');
+
+        // Three.js setup
+        let scene, camera, renderer, controls;
+        let targetCloud, alignedCloud;
+        let targetMaterial, alignedMaterial;
+        let gridHelper, axisHelper;
+
+        // Default settings
+        const DEFAULT_SETTINGS = {
+            showGrid: true,
+            showAxes: true,
+            targetPointSize: 3,
+            alignedPointSize: 3,
+            targetOpacity: 0.6,
+            alignedOpacity: 0.8,
+            targetColor: '#3498db',
+            alignedColor: '#f39c12',
+            bgColor: '#1a1a2e'
+        };
+
+        const COOKIE_NAME = 'inspect_settings';
+
+        // Load settings from cookie
+        function loadSettings() {
+            try {
+                const cookie = document.cookie.split('; ')
+                    .find(row => row.startsWith(COOKIE_NAME + '='));
+                if (cookie) {
+                    return {...DEFAULT_SETTINGS, ...JSON.parse(decodeURIComponent(cookie.split('=')[1]))};
+                }
+            } catch (e) {
+                console.warn('Failed to load settings from cookie:', e);
+            }
+            return {...DEFAULT_SETTINGS};
+        }
+
+        // Save settings to cookie (expires in 1 year)
+        function saveSettings() {
+            const settings = {
+                showGrid: document.getElementById('show-grid').checked,
+                showAxes: document.getElementById('show-axes').checked,
+                targetPointSize: parseFloat(document.getElementById('target-point-size').value),
+                alignedPointSize: parseFloat(document.getElementById('aligned-point-size').value),
+                targetOpacity: parseFloat(document.getElementById('target-opacity').value),
+                alignedOpacity: parseFloat(document.getElementById('aligned-opacity').value),
+                targetColor: document.getElementById('target-color').value,
+                alignedColor: document.getElementById('aligned-color').value,
+                bgColor: document.getElementById('bg-color').value
+            };
+            const expires = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toUTCString();
+            document.cookie = `${COOKIE_NAME}=${encodeURIComponent(JSON.stringify(settings))}; expires=${expires}; path=/`;
+        }
+
+        // Apply settings to UI controls
+        function applySettingsToUI(settings) {
+            document.getElementById('show-grid').checked = settings.showGrid;
+            document.getElementById('show-axes').checked = settings.showAxes;
+            document.getElementById('target-point-size').value = settings.targetPointSize;
+            document.getElementById('aligned-point-size').value = settings.alignedPointSize;
+            document.getElementById('target-opacity').value = settings.targetOpacity;
+            document.getElementById('aligned-opacity').value = settings.alignedOpacity;
+            document.getElementById('target-color').value = settings.targetColor;
+            document.getElementById('aligned-color').value = settings.alignedColor;
+            document.getElementById('bg-color').value = settings.bgColor;
+        }
+
+        // Update all scene settings from UI
+        function updateAllSettings() {
+            // Grid & Axes visibility
+            if (gridHelper) gridHelper.visible = document.getElementById('show-grid').checked;
+            if (axisHelper) axisHelper.visible = document.getElementById('show-axes').checked;
+
+            // Point sizes
+            const targetSize = parseFloat(document.getElementById('target-point-size').value) * 0.001;
+            const alignedSize = parseFloat(document.getElementById('aligned-point-size').value) * 0.001;
+            if (targetMaterial) targetMaterial.size = targetSize;
+            if (alignedMaterial) alignedMaterial.size = alignedSize;
+
+            // Opacities
+            if (targetMaterial) targetMaterial.opacity = parseFloat(document.getElementById('target-opacity').value);
+            if (alignedMaterial) alignedMaterial.opacity = parseFloat(document.getElementById('aligned-opacity').value);
+
+            // Colors
+            if (targetMaterial) targetMaterial.color.set(document.getElementById('target-color').value);
+            if (alignedMaterial) alignedMaterial.color.set(document.getElementById('aligned-color').value);
+
+            // Background
+            scene.background = new THREE.Color(document.getElementById('bg-color').value);
+
+            // Update legend colors
+            updateLegendColors();
+
+            // Save to cookie
+            saveSettings();
+        }
+
+        // Update legend color boxes when colors change
+        function updateLegendColors() {
+            const targetBox = document.querySelector('.target-color');
+            const alignedBox = document.querySelector('.aligned-color');
+            if (targetBox) targetBox.style.background = document.getElementById('target-color').value;
+            if (alignedBox) alignedBox.style.background = document.getElementById('aligned-color').value;
+        }
+
+        // Reset to default settings
+        function resetSettings() {
+            applySettingsToUI(DEFAULT_SETTINGS);
+            updateAllSettings();
+        }
+
+        function init() {
+            const canvas = document.getElementById('canvas');
+            const container = document.getElementById('container');
+
+            // Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1a1a2e);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.01, 100);
+            camera.position.set(0.3, 0.3, 0.3);
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+
+            // Controls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+
+            // Lights
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.5);
+            dirLight.position.set(1, 1, 1);
+            scene.add(dirLight);
+
+            // Grid helper (store reference for visibility toggle)
+            gridHelper = new THREE.GridHelper(1, 20, 0x444444, 0x333333);
+            scene.add(gridHelper);
+
+            // Axis helper (store reference for visibility toggle)
+            axisHelper = new THREE.AxesHelper(0.2);
+            scene.add(axisHelper);
+
+            // Handle resize
+            window.addEventListener('resize', onWindowResize);
+
+            // Load and apply saved settings to UI
+            const settings = loadSettings();
+            applySettingsToUI(settings);
+
+            // Apply settings that don't require materials yet (grid, axes, background)
+            if (gridHelper) gridHelper.visible = settings.showGrid;
+            if (axisHelper) axisHelper.visible = settings.showAxes;
+            scene.background = new THREE.Color(settings.bgColor);
+            updateLegendColors();
+
+            // Add event listeners for all controls
+            document.querySelectorAll('#controls input').forEach(input => {
+                input.addEventListener('input', updateAllSettings);
+                input.addEventListener('change', updateAllSettings);
+            });
+
+            // Start animation loop
+            animate();
+
+            // Load data
+            loadSampleData();
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        async function loadSampleData() {
+            if (!dataset || !method || !sampleId) {
+                showError('Missing required parameters: dataset, method, sample_id');
+                return;
+            }
+
+            try {
+                const url = `/api/inspect/sample?dataset=${encodeURIComponent(dataset)}&method=${encodeURIComponent(method)}&sample_id=${encodeURIComponent(sampleId)}`;
+                const resp = await fetch(url);
+                const data = await resp.json();
+
+                if (!data.success) {
+                    showError(data.error || 'Failed to load sample');
+                    return;
+                }
+
+                // Update info panel
+                document.getElementById('info-sample-id').textContent = data.sample_id;
+                document.getElementById('info-dataset').textContent = data.dataset;
+                document.getElementById('info-method').textContent = data.method;
+                document.getElementById('info-tooth').textContent = data.tooth_class;
+                document.getElementById('info-pair').textContent = data.pair_class;
+                document.getElementById('info-cd').textContent = data.cd.toFixed(6);
+
+                // Create point clouds
+                createPointClouds(data.target_points, data.aligned_points);
+
+                // Hide loading
+                document.getElementById('loading').style.display = 'none';
+
+            } catch (e) {
+                showError('Error loading sample: ' + e.message);
+            }
+        }
+
+        function createPointClouds(targetPoints, alignedPoints) {
+            // Get current settings from UI
+            const targetSize = parseFloat(document.getElementById('target-point-size').value) * 0.001;
+            const alignedSize = parseFloat(document.getElementById('aligned-point-size').value) * 0.001;
+            const targetOpacity = parseFloat(document.getElementById('target-opacity').value);
+            const alignedOpacity = parseFloat(document.getElementById('aligned-opacity').value);
+            const targetColorVal = document.getElementById('target-color').value;
+            const alignedColorVal = document.getElementById('aligned-color').value;
+
+            // Target point cloud
+            const targetGeom = new THREE.BufferGeometry();
+            const targetPositions = new Float32Array(targetPoints.flat());
+            targetGeom.setAttribute('position', new THREE.BufferAttribute(targetPositions, 3));
+
+            targetMaterial = new THREE.PointsMaterial({
+                color: targetColorVal,
+                size: targetSize,
+                transparent: true,
+                opacity: targetOpacity,
+                sizeAttenuation: true
+            });
+            targetCloud = new THREE.Points(targetGeom, targetMaterial);
+            scene.add(targetCloud);
+
+            // Aligned point cloud
+            const alignedGeom = new THREE.BufferGeometry();
+            const alignedPositions = new Float32Array(alignedPoints.flat());
+            alignedGeom.setAttribute('position', new THREE.BufferAttribute(alignedPositions, 3));
+
+            alignedMaterial = new THREE.PointsMaterial({
+                color: alignedColorVal,
+                size: alignedSize,
+                transparent: true,
+                opacity: alignedOpacity,
+                sizeAttenuation: true
+            });
+            alignedCloud = new THREE.Points(alignedGeom, alignedMaterial);
+            scene.add(alignedCloud);
+
+            // Center camera on point clouds
+            const box = new THREE.Box3().setFromObject(targetCloud);
+            const center = box.getCenter(new THREE.Vector3());
+            const size = box.getSize(new THREE.Vector3());
+            const maxDim = Math.max(size.x, size.y, size.z);
+
+            controls.target.copy(center);
+            camera.position.copy(center);
+            camera.position.z += maxDim * 1.5;
+            camera.position.y += maxDim * 0.5;
+            controls.update();
+        }
+
+        function resetView() {
+            if (targetCloud) {
+                const box = new THREE.Box3().setFromObject(targetCloud);
+                const center = box.getCenter(new THREE.Vector3());
+                const size = box.getSize(new THREE.Vector3());
+                const maxDim = Math.max(size.x, size.y, size.z);
+
+                controls.target.copy(center);
+                camera.position.copy(center);
+                camera.position.z += maxDim * 1.5;
+                camera.position.y += maxDim * 0.5;
+                controls.update();
+            }
+        }
+
+        function showError(msg) {
+            document.getElementById('loading').style.display = 'none';
+            const errorDiv = document.getElementById('error');
+            errorDiv.textContent = msg;
+            errorDiv.style.display = 'block';
+        }
+
+        // Initialize
+        init();
+    </script>
+</body>
+</html>

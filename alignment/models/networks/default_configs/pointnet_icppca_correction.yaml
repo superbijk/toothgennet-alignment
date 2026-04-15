@@ -1,0 +1,51 @@
+# PointNet 3-Stage: PointNet -> PCA-ICP -> PointNet Residual
+#
+# Stage 1: Pre-trained PointNet (frozen, loaded from checkpoint)
+# Stage 2: PCA-ICP refinement (deterministic, cached)
+# Stage 3: PointNet residual correction (trained here)
+
+model:
+  type: "pointnet_icppca_correction"
+  feature_dim: 1024
+  num_classes: 7
+  class_embedding_dim: 64
+  dropout: 0.3
+  use_6d_rotation: true
+  # Stage 1 checkpoint: best PointNet from previous training
+  stage1_checkpoint: "instance/sessions/20260324_194924__model_pointnet/checkpoints/step_050000.pt"
+
+data:
+  training_dataset_path: "instance/datasets/processed/3dteethseg_canonicalized_u1to7_dataset.hdf5"
+  n_points: 2048
+  train_ratio: 0.8
+  global_scale: 0.08075978808631606
+
+training:
+  batch_size: 32
+  lr: 0.001
+  weight_decay: 0.0001
+  grad_clip: 1.0
+  scheduler:
+    type: "step_plateau"
+    patience: 3000
+    factor: 0.5
+    min_lr: 0.0001
+    threshold: 0.001
+  step_mode: true
+  total_steps: 50000
+  save_every_steps: 2000
+  log_every_steps: 200
+
+loss:
+  type: "composition"
+  monitor_cd: true
+
+augmentation:
+  enabled: false  # No augmentation: Stage 1+2 output is already well-aligned
+
+device:
+  cuda: true
+  num_workers: 4
+  pin_memory: true
+
+seed: 42
