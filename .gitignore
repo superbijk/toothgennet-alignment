@@ -117,3 +117,8 @@ CLAUDE.md
 .conda/
 
 firebase-debug.log
+# baseline (2026-10-08)
+.env
+*.pem
+*.key
+instance/
