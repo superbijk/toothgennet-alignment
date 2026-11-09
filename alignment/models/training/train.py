@@ -780,6 +780,7 @@ def train_step_mode(
     ckpt_manager: 'CheckpointManager',
     split_info: Dict,
     resume_info: Optional[Dict] = None,
+    val_loader: Optional[DataLoader] = None,
 ):
     """
     Step-based training for data scaling experiments.
@@ -1069,7 +1070,7 @@ def train_step_mode(
                 val_metrics = _validate_at_checkpoint(
                     model, val_loader, templates, device, global_scale,
                     n_val_samples=100,
-                )
+                ) if val_loader is not None else None
                 if val_metrics:
                     with open(metrics_path, 'a', newline='') as f:
                         writer = csv.writer(f)
@@ -1700,7 +1701,7 @@ def train(config: dict, args: argparse.Namespace):
         return train_step_mode(
             config, args, model, train_loader,
             optimizer, scheduler, criterion, device, ckpt_manager, split_info,
-            resume_info=resume_info,
+            resume_info=resume_info, val_loader=val_loader,
         )
 
     # Epoch-based training loop
