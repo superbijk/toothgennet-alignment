@@ -155,7 +155,6 @@ class PairedAlignmentDataset(Dataset):
 
         return scaled
 
-    @classmethod
     # =========================================================================
     # DATASET IMPLEMENTATION
     # =========================================================================
