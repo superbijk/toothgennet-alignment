@@ -29,7 +29,7 @@ class ICPPCAAlignment:
     PCA + ICP alignment model.
 
     Classical alignment pipeline:
-    1. PCA pre-alignment (tests 8 axis flip combinations)
+    1. PCA pre-alignment (tests the 4 axis-sign combinations that are proper rotations)
     2. ICP refinement
 
     This is the most robust classical method, handling different
@@ -129,13 +129,17 @@ class ICPPCAAlignment:
         """
         target = self._get_target(None, pair_class)
 
-        # Get all 8 PCA candidates
+        # Get the 4 proper PCA candidates (det +1; see pca_prealign)
         candidates = pca_prealign(source, target, return_all_candidates=True)
 
-        # Snap: pick candidate with smallest geodesic distance to proposal_R
+        # Snap: pick candidate with smallest geodesic distance to proposal_R.
+        # arccos((trace - 1) / 2) is the rotation angle only for a proper rotation,
+        # so a candidate with det <= 0 (a reflection) is never chosen.
         best_idx = 0
         best_dist = float('inf')
         for k, c in enumerate(candidates):
+            if np.linalg.det(c['R']) <= 0:
+                continue
             R_diff = proposal_R.T @ c['R']
             trace = np.clip(np.trace(R_diff), -1.0, 3.0)
             geodesic = np.arccos(np.clip((trace - 1.0) / 2.0, -1.0, 1.0))

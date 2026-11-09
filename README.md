@@ -119,3 +119,7 @@ Per-axis rotation error on the training validation set (mesio-distal, bucco-ling
 Alignment quality at four CD Template bins across all six methods (PointNetLK excluded) on the training validation set:
 
 <p align="center"><img src="docs/figures/suppl_figure_3_cd_progression_all.png" alt="Alignment quality grids across CD Template bins" width="600"></p>
+
+## Notes
+
+PCA pre-alignment now considers proper rotations only (det +1); earlier versions could return a mirror image for near-symmetric teeth.

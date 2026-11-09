@@ -212,14 +212,16 @@ def pca_prealign(
     return_transform: bool = False,
     return_all_candidates: bool = False,
 ) -> np.ndarray:
-    """Align source to target using PCA with best axis flip combination.
+    """Align source to target using PCA with the best proper axis-sign combination.
 
     PCA alignment is useful when source and target have different coordinate
     systems (e.g., FDI16 vs 3DTeethSeg). This function:
     1. Centers both point clouds
     2. Computes principal axes via SVD
-    3. Tries all 8 axis flip combinations to handle sign ambiguity
-    4. Returns the alignment with lowest Chamfer Distance (or all 8 if requested)
+    3. Tries the 4 axis-sign combinations that give a proper rotation (det +1)
+       to handle sign ambiguity; the other 4 sign combinations are reflections
+       (mirror images) and are not considered
+    4. Returns the alignment with lowest Chamfer Distance (or all 4 if requested)
 
     The result is centered (zero mean). Apply translation separately if needed.
 
@@ -228,6 +230,8 @@ def pca_prealign(
         target: (M, 3) target points
         n_test_points: Number of points to use for CD evaluation (for speed)
         return_transform: If True, return PCAResult with transformation matrix
+        return_all_candidates: If True, return the 4 proper candidates as a list of
+            dicts with 'R', 'T', 'aligned', 'cd' and 'signs' (the axis-sign pattern)
 
     Returns:
         If return_transform=False: (N, 3) aligned source points (centered)
@@ -242,7 +246,12 @@ def pca_prealign(
     _, _, Vs = np.linalg.svd(src_centered, full_matrices=False)
     _, _, Vt = np.linalg.svd(tgt_centered, full_matrices=False)
 
-    # Try all 8 axis flip combinations to handle sign ambiguity
+    # Try the axis-sign combinations that give a proper rotation.
+    # R = Vt.T @ diag(s) @ Vs, so det(R) = s_x * s_y * s_z * det(Vt) * det(Vs).
+    # det(Vt) and det(Vs) are each +1 or -1 (an SVD basis can itself be a
+    # reflection), so R is a rotation exactly when s_x * s_y * s_z equals
+    # det(Vt) * det(Vs). The other 4 sign patterns are reflections and are skipped.
+    basis_sign = 1 if np.linalg.det(Vt) * np.linalg.det(Vs) > 0 else -1
     best_cd = float('inf')
     best_aligned = src_centered
     best_R = np.eye(3)
@@ -251,6 +260,8 @@ def pca_prealign(
     for flip_x in [1, -1]:
         for flip_y in [1, -1]:
             for flip_z in [1, -1]:
+                if flip_x * flip_y * flip_z != basis_sign:
+                    continue  # reflection (det -1)
                 Vs_flip = Vs.copy()
                 Vs_flip[0] *= flip_x
                 Vs_flip[1] *= flip_y
@@ -258,6 +269,7 @@ def pca_prealign(
 
                 # Rotation from source PCA to target PCA
                 R = Vt.T @ Vs_flip
+                assert np.linalg.det(R) > 0, "PCA candidate is not a proper rotation"
                 aligned = src_centered @ R.T
 
                 # Quick CD check on subset
@@ -272,6 +284,7 @@ def pca_prealign(
                         'T': T,
                         'aligned': aligned.astype(np.float32),
                         'cd': cd,
+                        'signs': (flip_x, flip_y, flip_z),
                     })
 
                 if cd < best_cd:
