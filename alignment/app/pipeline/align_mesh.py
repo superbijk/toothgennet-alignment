@@ -79,6 +79,9 @@ SESSION_SUFFIX_TO_MODEL_TYPE = {
     'pcaicp_pointnet_refine': 'pcaicp_pointnet_refine',
     'icp': 'icp',
     'icppca': 'icppca',
+    # Sessions retrained on proper-rotation pre-alignments (README, Notes)
+    'pointnet_icppca_proper': 'pointnet_icppca',
+    'pcaicp_pointnet_refine_proper': 'pcaicp_pointnet_refine',
 }
 
 
