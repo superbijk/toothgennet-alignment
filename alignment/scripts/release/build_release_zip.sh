@@ -10,6 +10,8 @@
 # Excluded (not redistributed):
 #   - instance/datasets/base/        raw 3DTeethSeg release (~10 GB, get from the original source)
 #   - instance/temp/                 scratch space
+#   - instance/pc_compat_runs/       local comparison runs
+#   - instance/release/              add-on archives built beside this one
 #   - instance/instance.zip          the output of previous runs of this script
 #   - Python caches and OS junk
 #
@@ -42,6 +44,10 @@ zip -r -q "$OUT_ZIP" instance/ \
     --exclude 'instance/datasets/base' \
     --exclude 'instance/temp/*' \
     --exclude 'instance/temp' \
+    --exclude 'instance/pc_compat_runs/*' \
+    --exclude 'instance/pc_compat_runs' \
+    --exclude 'instance/release/*' \
+    --exclude 'instance/release' \
     --exclude 'instance/instance.zip' \
     --exclude '*/__pycache__/*' \
     --exclude '*.pyc' \
