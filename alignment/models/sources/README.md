@@ -9,4 +9,4 @@ These directories are gitignored and must be cloned separately.
 | `pointnetlk/` | [hmgoforth/PointNetLK](https://github.com/hmgoforth/PointNetLK) | PointNetLK reference (Aoki et al.) |
 | `rotation_continuity/` | [papagina/RotationContinuity](https://github.com/papagina/RotationContinuity) | 6D rotation representation |
 | `pointflow/` | [stevenygd/PointFlow](https://github.com/stevenygd/PointFlow) | Point cloud generation reference |
-| `pytorch_pcd_metrics/` | [superbijk/pytorch_pcd_metrics](https://github.com/superbijk/pytorch_pcd_metrics) | Chamfer distance, EMD metrics |
+| `pytorch_pcd_metrics/` | [superbijk/pytorch-pcd-metrics](https://github.com/superbijk/pytorch-pcd-metrics) | Chamfer distance, EMD metrics |
